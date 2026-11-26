@@ -198,7 +198,11 @@ function firing.sharedFiring( pl, wep, in_mask, position, angle, time, cseq )
                 if time >= wep:getDelayFire( ) then
                     firing.rand_index = 0
                     wep:primaryAttack( pl, position, angle, time )
+                elseif not wep:getBufferedClick() then
+                    wep:setBufferedClick( true )
                 end
+            elseif wep:getBufferedClick() and time >= wep:getDelayFire( ) then
+                wep:primaryAttack( pl, position, angle, time )
             end
         end
 

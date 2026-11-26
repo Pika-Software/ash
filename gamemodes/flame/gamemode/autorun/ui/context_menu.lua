@@ -17,6 +17,9 @@ local ash_player = import "ash.player"
 ---@type ash.entity.door
 local ash_door = import "ash.entity.door"
 
+---@type ash.ui.svg
+local ash_svg = import "ash.ui.svg"
+
 local colors = ash_ui.Colors
 local light_grey = colors[ 180 ]
 local dark_white = colors[ 200 ]
@@ -92,6 +95,7 @@ local input_GetCursorPos = input.GetCursorPos
 local input_SetCursorPos = input.SetCursorPos
 
 do
+    local string_hasSuffix = string.hasSuffix
 
     local CloseDermaMenus = CloseDermaMenus
 
@@ -191,8 +195,15 @@ do
         ---@diagnostic disable-next-line: inject-field
         button.Title = title
 
-        ---@diagnostic disable-next-line: undefined-field
-        button.Image:SetImage( data.icon )
+        local icon = data.icon
+
+        if string_hasSuffix( icon, ".svg.txt" ) or string_hasSuffix( icon, ".svg" ) then
+            ---@diagnostic disable-next-line: undefined-field
+            button.Image:SetSVG( data.icon )
+        else
+            ---@diagnostic disable-next-line: undefined-field
+            button.Image:SetImage( data.icon )
+        end
 
         Panel_InvalidateLayout( self )
 
@@ -305,6 +316,63 @@ do
     vgui.Register( "flame.ui.ContextMenu", ContextMenu, "EditablePanel" )
 
     do
+        ---@class flame.ui.ContextMenu.Image : DImage
+        ---@field svg any?
+        local ImagePanel = {}
+
+        function ImagePanel:SetSVG( svg )
+            if svg == nil then
+                self.svg = nil
+            elseif string_hasSuffix( svg, ".svg.txt" ) or string_hasSuffix( svg, ".svg" ) then
+                self.svg = ash_svg.Load( svg )
+            else
+                self.svg = ash_svg.Parse( svg )
+            end
+
+            local opts_svg = self.opts_svg or {}
+            opts_svg.color = color_white
+
+            self.opts_svg = opts_svg
+        end
+
+        function ImagePanel:GetSVG(  )
+            return self.svg
+        end
+
+        local surface_SetMaterial = surface.SetMaterial
+        local surface_DrawTexturedRect = surface.DrawTexturedRect
+        local surface_SetAlphaMultiplier = surface.SetAlphaMultiplier
+        local surface_GetAlphaMultiplier = surface.GetAlphaMultiplier
+
+        function ImagePanel:Paint( w, h )
+            local svg = self:GetSVG(  )
+
+            local x, y = w * 0.5 - (w * 0.5), h * 0.5 - (h * 0.5)
+
+            if svg ~= nil then
+                local opts_svg = self.opts_svg or {}
+                self.opts_svg = opts_svg
+                local alpha = surface_GetAlphaMultiplier()
+                opts_svg.alpha = alpha
+
+                surface_SetAlphaMultiplier( 1 )
+                surface_SetDrawColor( color_white )
+                svg:Render( 0, 0, w, h, opts_svg )
+                surface_SetAlphaMultiplier( alpha )
+            else
+                local mat = self:GetMaterial()
+                if mat ~= nil then
+                    surface_SetDrawColor( self:GetImageColor() )
+                    surface_SetMaterial( self:GetMaterial() )
+                    surface_DrawTexturedRect( 0, 0, w, h )
+                end
+            end
+        end
+
+        vgui.Register( "flame.ui.ContextMenu.Image", ImagePanel, "DImage" )
+    end
+
+    do
 
         ash_ui.font( "flame.ui.ContextMenu.Button", {
             font = "Roboto Mono Bold",
@@ -313,6 +381,8 @@ do
 
         ---@class flame.ui.ContextMenuButton : DButton
         local ContextMenuButton = {}
+
+
 
         function ContextMenuButton:Init()
             self:SetText( "" )
@@ -329,7 +399,8 @@ do
             label:SetExpensiveShadow( 1, Color( 0, 0, 0, 200 ) )
             label:Dock( BOTTOM )
 
-            local image = self:Add( "DImage" )
+            local image = self:Add( "flame.ui.ContextMenu.Image" )
+            ---@diagnostic disable-next-line: inject-field
             self.Image = image
 
             image:SetMouseInputEnabled( false )
