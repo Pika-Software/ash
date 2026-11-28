@@ -428,7 +428,7 @@ do
     local materials = {}
 
     local function image_request( image_url )
-        local success, response = pcall( http.client.get, image_url )
+        local success, response = pcall( http.get, image_url )
         if not success then
             error( "failed to fetch data from URL (" .. image_url .. ") - " .. response )
             return

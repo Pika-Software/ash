@@ -96,7 +96,7 @@ end
 
 ---@async
 local function get_body( url )
-    local response = http.client.get( url )
+    local response = http.get( url )
     if response.status ~= 200 then
         error( "unexpected status code: " .. response.status )
     end
