@@ -356,7 +356,6 @@ do
                 opts_svg.alpha = alpha
 
                 surface_SetAlphaMultiplier( 1 )
-                surface_SetDrawColor( color_white )
                 svg:Render( 0, 0, w, h, opts_svg )
                 surface_SetAlphaMultiplier( alpha )
             else
@@ -414,7 +413,14 @@ do
         end
 
         function ContextMenuButton:SetImage( materialPath )
-            self.Image:SetImage( materialPath )
+            if string_hasSuffix( materialPath, ".svg.txt" ) or string_hasSuffix( materialPath, ".svg" ) then
+                ---@diagnostic disable-next-line: undefined-field
+                self.Image:SetSVG( materialPath )
+            else
+                ---@diagnostic disable-next-line: undefined-field
+                self.Image:SetImage( materialPath )
+            end
+
             Panel_InvalidateLayout( self )
         end
 

@@ -14,6 +14,13 @@ local hook_Run = hook.Run
 local isnumber = isnumber
 local SERVER = SERVER
 
+---@type ash.nw3
+local ash_nw3 = import "ash.nw3"
+
+local ash_nw3_get = ash_nw3.get
+
+ash_nw3.register( "player.Color", "vector" )
+
 ---@class ash.entity
 ---@field count integer
 local ash_entity = {}
@@ -535,29 +542,6 @@ do
     local default_player_color = Vector( 62 / 255, 88 / 255, 106 / 255 )
     local default_weapon_color = Vector( 0.4, 1, 1 )
 
-    ---@type table<Entity, Vector>
-    local player_colors = {}
-
-    setmetatable( player_colors, {
-        __index = function( self, entity )
-            local color_vec3 = default_player_color
-
-            if Entity_IsValid( entity ) and entity:EntIndex() > 0 then
-                color_vec3 = Entity_GetNW2Var( entity, "m_vPlayerColor", default_player_color )
-            end
-
-            self[ entity ] = color_vec3
-            return color_vec3
-        end,
-        __mode = "k"
-    } )
-
-    hook.Add( "ash.entity.NW2Changed", "PlayerColor", function( entity, key, _, value )
-        if key == "m_vPlayerColor" then
-            player_colors[ entity ] = value
-        end
-    end, PRE_HOOK )
-
     --- [SHARED]
     ---
     --- Get player color.
@@ -565,7 +549,7 @@ do
     ---@param entity Entity
     ---@return Vector color_vec3
     function Entity.GetPlayerColor( entity )
-        return player_colors[ entity ]
+        return ash_nw3_get( entity, "player.Color", default_player_color  )
     end
 
     Player.GetPlayerColor = Entity.GetPlayerColor
@@ -592,7 +576,7 @@ do
                 self.ResultTo = values.resultvar
             end,
             bind = function( self, material, entity )
-                return Material_SetVector( material, self.ResultTo, player_colors[ entity ] )
+                return Material_SetVector( material, self.ResultTo, ash_nw3_get( entity, "player.Color", default_player_color ) )
             end
         } )
 
@@ -602,7 +586,7 @@ do
                 self.ResultTo = values.resultvar
             end,
             bind = function( self, material, entity )
-                return Material_SetVector( material, self.ResultTo, player_colors[ entity ] )
+                return Material_SetVector( material, self.ResultTo, ash_nw3_get( entity, "player.Color", default_player_color ) )
             end
         } )
 
@@ -619,7 +603,7 @@ do
         ---@param entity Entity
         ---@return Color color
         function ash_entity.getPlayerColor( entity )
-            local vector = player_colors[ entity ]
+            local vector = ash_nw3_get( entity, "player.Color", default_player_color )
             return Color( math_floor( vector[ 1 ] * 255 ), math_floor( vector[ 2 ] * 255 ), math_floor( vector[ 3 ] * 255 ), 255 )
         end
 
@@ -1729,6 +1713,7 @@ do
                 local y = chunk_size * i
 
                 ---@type ash.entity.chunk
+                ---@diagnostic disable-next-line: missing-fields
                 local chunk = {
                     [ "id" ] = id,
                     [ "x" ] = x,
@@ -2077,16 +2062,18 @@ do
 
         timer.Create( "ash.entity.ChunksPositionUpdate", 0.5, 0, function()
             for _, entity in ash_entity_iterator() do
-                ---@cast entity Entity
-                local position = Entity_GetPos( entity )
-                local old_position = entity_positions[ entity ]
+                if entity ~= nil and entity:IsValid() then
+                    ---@cast entity Entity
+                    local position = Entity_GetPos( entity )
+                    local old_position = entity_positions[ entity ]
 
-                if old_position == nil or position ~= old_position then
-                    entity_positions[ entity ] = position
+                    if old_position == nil or position ~= old_position then
+                        entity_positions[ entity ] = position
 
-                    setEntityChunk( entity, getChunk( position ) )
+                        setEntityChunk( entity, getChunk( position ) )
 
-                    hook_Run( "ash.entity.ChunksPositionUpdate", entity, position )
+                        hook_Run( "ash.entity.ChunksPositionUpdate", entity, position )
+                    end
                 end
             end
         end )

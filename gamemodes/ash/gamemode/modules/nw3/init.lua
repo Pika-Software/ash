@@ -9,9 +9,6 @@ MODULE.Networks = {
 	"send",
 }
 
----@type ash.player
-local ash_player = import "player"
-
 ---@type ash.bsp
 local ash_bsp = import "ash.bsp"
 
@@ -104,8 +101,7 @@ local map = ash_bsp.CurrentMap
 
 local Entity_GetPos = Entity.GetPos
 
---- Player entered new cluster: send him only what he can see now, and only to him.
-hook.Add( "ash.bsp.PlayerChangeCluster", "PVSSend", function( pl, position )
+local function sendNW3Info( position )
 	for i = 1, entity_list[ 0 ] do
 		local entity = entity_list[ i ]
 
@@ -124,8 +120,7 @@ hook.Add( "ash.bsp.PlayerChangeCluster", "PVSSend", function( pl, position )
 
 				if data_for_key then
 					local typ = data_for_key[ 4 ]
-
-					if ( typ == nw3.SEND_PVS or typ == nw3.SEND_PVS_OTHERS ) and map:PVSCheck( position, position_entity ) then
+					if ( typ == nw3.SEND_PVS or typ == nw3.SEND_PVS_OTHERS ) and ( map:PVSCheck( position, position_entity ) ) then
 						nw3.send( entity, key, kv[ 2 ], pl )
 					elseif typ == nw3.SEND_PAS and map:PASCheck( position, position_entity ) then
 						nw3.send( entity, key, kv[ 2 ], pl )
@@ -134,6 +129,11 @@ hook.Add( "ash.bsp.PlayerChangeCluster", "PVSSend", function( pl, position )
 			end
 		end
 	end
+end
+
+--- Player entered new cluster: send him only what he can see now, and only to him.
+hook.Add( "ash.bsp.PlayerEnterPVS", "PVSSend", function( pl )
+	sendNW3Info( pl:EyePos() )
 end )
 
 do
@@ -171,31 +171,7 @@ net.Receive( "send", function( _, pl )
 
 	player_requested[ pl ] = true
 
-	for i = 1, entity_list[ 0 ] do
-		local entity = entity_list[ i ]
-
-		---@diagnostic disable-next-line: cast-type-mismatch
-		---@cast entity Entity
-
-		if entity ~= nil and entity:IsValid() then
-			local data = entity_values[ entity ]
-
-			for j = 1, data[ 0 ] do
-				local kv = data[ j ]
-				local key = kv[ 1 ]
-
-				local data_for_key = registered_vars[ key ]
-
-				if data_for_key then
-					local tp = data_for_key[ 4 ]
-
-					if tp == nw3.SEND_ALL then
-						nw3.send( entity, key, kv[ 2 ], pl )
-					end
-				end
-			end
-		end
-	end
+	sendNW3Info( pl:EyePos() )
 end )
 
 

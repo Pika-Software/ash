@@ -14,9 +14,12 @@ local ash_entity = include( "shared.lua" )
 local std = dreamwork.std
 local math = std.math
 
-do
+---@type ash.nw3
+local ash_nw3 = import "ash.nw3"
 
-    local Entity_SetNW2Vector = Entity.SetNW2Vector
+local ash_nw3_set = ash_nw3.set
+
+do
 
     --- [SERVER]
     ---
@@ -25,9 +28,8 @@ do
     ---@param entity Entity
     ---@param color Color
     function ash_entity.setPlayerColor( entity, color )
-        Entity_SetNW2Vector( entity, "m_vPlayerColor", Vector( color.r / 255, color.g / 255, color.b / 255 ) )
+        ash_nw3_set( entity, "player.Color", Vector( color.r / 255, color.g / 255, color.b / 255 ) )
     end
-
 end
 
 do

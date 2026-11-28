@@ -5,6 +5,14 @@ local CurTime = CurTime
 ---@type ash.model
 local ash_model = import "ash.model"
 
+---@type ash.nw3
+local ash_nw3 = import "ash.nw3"
+
+local ash_nw3_get = ash_nw3.get
+local ash_nw3_set = ash_nw3.set
+
+ash_nw3.register( "player.Noclip", "boolean" )
+
 ---@type ash.entity
 local ash_entity = import "ash.entity"
 local entity_getWaterLevel = ash_entity.getWaterLevel
@@ -1337,7 +1345,7 @@ do
     ---@param pl Player
     ---@return boolean is_in_noclip
     function ash_player.isInNoclip( pl )
-        return Entity_GetNW2Var( pl, "ash.noclip", false ) == true
+        return ash_nw3_get( pl, "player.Noclip", false ) == true
     end
 
     ---@type table<Player, Vector>
@@ -1911,7 +1919,7 @@ do
             end
         end
 
-        Entity_SetNW2Var( pl, "ash.noclip", value )
+        ash_nw3_set( pl, "player.Noclip", value )
         Entity_SetMoveType( pl, value and 8 or 2 )
 
         if exit_position ~= nil then
@@ -1934,7 +1942,7 @@ do
 
     ---@param pl Player
     hook.Add( "ash.player.Spawn", "NoclipController", function( pl )
-        Entity_SetNW2Var( pl, "ash.noclip", false )
+        ash_nw3_set( pl, "player.Noclip", false )
         Entity_SetMoveType( pl, 2 )
     end, PRE_HOOK )
 

@@ -337,21 +337,7 @@ do
         net.Broadcast( )
     end
 
-    ---@param time number shooter time of the shot
-    ---@param owner Player
-    ---@param start Vector
-    ---@param dir Vector
-    ---@param dist? number
-    function firing.fireBullet( time, owner, start, dir, dist )
-        dist = dist or distance_limit
-
-        trace.start = start
-        trace.endpos = start + dir * dist
-
-        trace_owner = owner
-        trace_cast( trace )
-        trace_owner = nil
-
+    local function traceLagCompensation( tr_result, owner, time )
         if SERVER then
             -- what the shooter saw: his time minus interpolation
             local target = time - getLerpTime( owner )
@@ -392,18 +378,37 @@ do
             end
 
             if best_entity ~= nil then
-                trace_result.Entity = best_entity
-                trace_result.HitGroup = best_group
-                trace_result.HitPos = best_pos
-                trace_result.Hit = true
+                tr_result.Entity = best_entity
+                tr_result.HitGroup = best_group
+                tr_result.HitPos = best_pos
+                tr_result.Hit = true
 
                 if developer:GetBool() then
-                    sendHitbox( best_entity, best_poses )
+                    -- sendHitbox( best_entity, best_poses )
 
                     printf( "PLAYER HIT %s, HIGROUP: %s", tostring( best_entity ), hitgroups_names[ best_group ] or "UNKNOWN" )
                 end
             end
         end
+
+    end
+
+    ---@param time number shooter time of the shot
+    ---@param owner Player
+    ---@param start Vector
+    ---@param dir Vector
+    ---@param dist? number
+    function firing.fireBullet( time, owner, start, dir, dist )
+        dist = dist or distance_limit
+
+        trace.start = start
+        trace.endpos = start + dir * dist
+
+        trace_owner = owner
+        trace_cast( trace )
+        trace_owner = nil
+
+        traceLagCompensation( trace_result, owner, time )
 
         local entity = trace_result.Entity
 

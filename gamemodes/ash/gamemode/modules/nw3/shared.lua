@@ -4,8 +4,6 @@ local nw3 = {}
 local registered_vars = {}
 nw3.registered_vars = registered_vars
 
-
-local math_clamp = math.clamp
 local math_clamp = math.clamp
 local types = {
 	[ "uint8" ] = {
@@ -213,10 +211,10 @@ nw3.getOwner = getOwner
 
 local send_type = {
 	[ nw3.SEND_PVS ] = function( entity )
-		net_SendPVS( Entity_GetPos( entity ) )
+		net_SendPVS( entity:EyePos() )
 	end,
 	[ nw3.SEND_PAS ] = function( entity )
-		net_SendPAS( Entity_GetPos( entity ) )
+		net_SendPAS( entity:EyePos() )
 	end,
 	[ nw3.SEND_ALL ] = function( )
 		net_Broadcast()

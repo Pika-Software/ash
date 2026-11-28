@@ -49,11 +49,13 @@ local string_sub = string.sub
 
 local raw_pairs = raw.pairs
 
+---TODO REPLACE WITH VFS
 local file_Exists = glua_file.Exists
 local file_IsDir = glua_file.IsDir
 local file_Open = glua_file.Open
 local file_Find = glua_file.Find
 
+---TODO REPLACE WITH CODECS
 local util_Base64Encode = glua_util.Base64Encode
 local util_TableToJSON = glua_util.TableToJSON
 local util_Decompress = glua_util.Decompress
@@ -74,7 +76,7 @@ local watchdogCallback
 
 local file_Time = file.Time
 
-
+---TODO REPLACE WITH VFS WATCHDOG
 ---@param path_to_file string
 ---@param search_path string
 ---@return boolean
@@ -195,7 +197,7 @@ setmetatable( color_scheme, {
 } )
 
 local ash_main = color_scheme.ash_main
-
+---TODO REPACE with std.color.fromRGB
 local logger = std.console.Logger( {
     color = (ash_main.r * 65536) + (ash_main.g * 256) + ash_main.b,
     title = ash.Tag,
@@ -232,6 +234,7 @@ ash.ChainFile = "ash/" .. active_gamemode .. "_chain.lua"
 ash.WorkshopFile = "ash/" .. active_gamemode .. "_workshop.lua"
 ash.ChecksumFile = "ash/" .. active_gamemode .. "_checksums.lua"
 
+---@TODO REPLACE WITH std.DEVELOPER or std.console.Variable
 local DEBUG = glua_cvars.Number( "developer", 0 ) ~= 0
 ash.Debug = DEBUG
 
@@ -241,26 +244,26 @@ ash.Debug = DEBUG
 ---@field size number
 ---@field stack debuginfo[]
 
----@param message string | ash.ErrorData
----@return ash.ErrorData
-local function error_handler( message )
-    if isString( message ) then
-        ---@cast message string
-        local stack, stack_size = debug.getstack( 3 )
+-- ---@param message string | ash.ErrorData
+-- ---@return ash.ErrorData
+-- local function error_handler( message )
+--     if isString( message ) then
+--         ---@cast message string
+--         local stack, stack_size = debug.getstack( 3 )
 
-        local short_src = stack[ 1 ].source
+--         local short_src = stack[ 1 ].source
 
-        return {
-            name = string_match( short_src, "^@?[^/]+/([^/]+)" ) or short_src,
-            message = message,
-            size = stack_size,
-            stack = stack
-        }
-    end
+--         return {
+--             name = string_match( short_src, "^@?[^/]+/([^/]+)" ) or short_src,
+--             message = message,
+--             size = stack_size,
+--             stack = stack
+--         }
+--     end
 
-    ---@cast message ash.ErrorData
-    return message
-end
+--     ---@cast message ash.ErrorData
+--     return message
+-- end
 
 local error_display
 do
@@ -397,6 +400,7 @@ end
 ---@field Maps string
 ---@field Logger dreamwork.std.console.Logger
 
+---TODO REPLACE WITH std.Addon
 --- [SERVER]
 ---
 --- Build the injection file.
@@ -550,6 +554,7 @@ if LUA_SERVER then
             return nil, string_format( "file '%s' is empty", file_path )
         end
 
+        ---TODO with std.vdf
         local gamemode_info = glua_util.KeyValuesToTable( file_content, false, false )
         if gamemode_info == nil or not istable( gamemode_info ) then
             return nil, string_format( "could not parse file '%s'", file_path )
@@ -1244,6 +1249,7 @@ local client_contents = {}
 local file_compile
 do
 
+    ---TODO REPLACE std.loadstring
     local CompileString = CompileString
 
     local compiler_fn

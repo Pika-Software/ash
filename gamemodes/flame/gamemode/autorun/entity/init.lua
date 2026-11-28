@@ -16,6 +16,9 @@ local ash_view = import "ash.view"
 ---@type ash.player
 local ash_player = import "ash.player"
 
+---@type ash.entity.damage
+local ash_damage = import "ash.entity.damage"
+
 ---@type ash.trace
 local ash_trace = import "ash.trace"
 local trace_cast = ash_trace.cast
@@ -125,3 +128,29 @@ hook.Add( "ash.entity.WaterLevel", "WaterWash", function( entity, old, new )
         entity:RemoveAllDecals()
     end
 end )
+
+do
+    local ash_damage_isCrash = ash_damage.isCrush
+
+    local flame_damage_scale_crash = console.Variable( {
+        name = "flame_damage_scale_crash",
+        type = "number",
+        default = 0.5,
+        min = 0,
+        max = 8,
+        description = "DMG_CRUSH damage scale",
+        archive = true,
+    } )
+
+    hook.Add( "PreEntityTakeDamage", "ScaleDamage", function( _, dmginfo )
+        if ash_damage_isCrash( dmginfo:GetDamageType() ) then
+            local scale = flame_damage_scale_crash.value
+
+            if scale <= 0 then
+                return false
+            end
+
+            dmginfo:ScaleDamage( scale )
+        end
+    end )
+end
