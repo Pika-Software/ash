@@ -27,7 +27,6 @@ local table = std.table
 local class = std.class
 local path = std.path
 local raw = std.raw
-local http = std.http
 -- local fs = std.fs
 
 local glua_cvars = _G.cvars
@@ -947,41 +946,11 @@ setmetatable( environment, {
     end
 } )
 
-if http == nil then
-    local Future = std.Future
-    local HTTP = HTTP
-
-    http = {}
-
-    function http.get( url )
-        local f = Future()
-
-        setTimeout( function()
-            HTTP( {
-                url = url,
-                success = function( status_code, body, headers )
-                    f:setResult( {
-                        status = status_code,
-                        headers = headers,
-                        body = body
-                    } )
-                end,
-                failed = function( reason )
-                    f:setError( reason )
-                end
-            } )
-        end )
-
-        return f:await()
-    end
-
-end
-
 environment.setTimeout = setTimeout
 environment.console = std.console
 environment.futures = std.futures
 environment.sqlite = std.sqlite
-environment.http = http
+environment.http = std.http.client
 environment.string = string
 environment.math = std.math
 environment.table = table
