@@ -439,24 +439,18 @@ do
             return
         end
 
-        local headers = {}
-
-        for key, value in pairs( response.headers ) do
-            headers[ string_lower( key ) ] = value
-        end
+        local headers = response.headers
 
         local content_type = headers[ "content-type" ]
         if content_type == nil then
             error( "failed to fetch data from URL (" .. image_url .. ") - no content-type" )
         end
 
-        local content, format = string.match( content_type, "^([^/]+)/([^/;]+)" )
+        local first_type = string.match( content_type, "^([^,]+)" )
+        local content, format = string.match( string.lower( first_type ), "^%s*([^/%s;]+)/([^/%s;]+)" )
+
         if content == nil or format == nil then
             error( "failed to fetch data from URL (" .. image_url .. ") - invalid content-type" )
-        end
-
-        if content ~= "image" then
-            error( "failed to fetch data from URL (" .. image_url .. ") - not an image" )
         end
 
         if supported_formats[ format ] == nil then

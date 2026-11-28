@@ -323,7 +323,7 @@ math = std.math
 
 console = std.console
 path = std.path
-http = std.http
+http = std.http.client
 raw = std.raw
 gc = std.gc
 
