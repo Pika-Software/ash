@@ -1142,7 +1142,13 @@ end
 
 do
 
-    local result = {}
+    -- Engine FireBullets callback only reads `effects` / `damage`.
+    -- Nested callbacks and ash.entity.BulletImpact use the same keys via
+    -- multi-return: effects, damage.
+    local result = {
+        effects = true,
+        damage = true
+    }
 
     ---@param arguments table
     ---@param entity Entity
@@ -1153,20 +1159,34 @@ do
         local callback = bullet.Callback
 
         bullet.Callback = function( attacker, trace_result, damage_info )
-            local do_effects, do_damage = hook_Run( "ash.entity.BulletImpact", bullet, attacker, trace_result, damage_info )
+            local effects, damage = hook_Run( "ash.entity.BulletImpact", bullet, attacker, trace_result, damage_info )
 
-            result.do_effects = do_effects ~= false
-            result.do_damage = do_damage ~= false
+            result.effects = effects ~= false
+            result.damage = damage ~= false
 
             if callback ~= nil then
-                do_effects, do_damage = callback( attacker, trace_result, damage_info )
+                effects, damage = callback( attacker, trace_result, damage_info )
 
-                if do_effects ~= nil then
-                    result.do_effects = do_effects ~= false
+                -- Engine / nested callbacks may return a table or multi-return.
+                if istable( effects ) and damage == nil then
+                    local tbl = effects
+                    effects = tbl.effects
+                    if effects == nil then
+                        effects = tbl.do_effects
+                    end
+
+                    damage = tbl.damage
+                    if damage == nil then
+                        damage = tbl.do_damage
+                    end
                 end
 
-                if do_damage ~= nil then
-                    result.do_damage = do_damage ~= false
+                if effects ~= nil then
+                    result.effects = effects ~= false
+                end
+
+                if damage ~= nil then
+                    result.damage = damage ~= false
                 end
             end
 

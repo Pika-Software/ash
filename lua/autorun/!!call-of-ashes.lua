@@ -54,12 +54,30 @@ local file_IsDir = glua_file.IsDir
 local file_Open = glua_file.Open
 local file_Find = glua_file.Find
 
----TODO REPLACE WITH CODECS
-local util_Base64Encode = glua_util.Base64Encode
-local util_TableToJSON = glua_util.TableToJSON
-local util_Decompress = glua_util.Decompress
-local util_Compress = glua_util.Compress
-local util_SHA256 = glua_util.SHA256
+local base64 = std.base64
+local base64_encode = base64.encode
+local base64_decode = base64.decode
+
+local lzma = std.lzma
+local lzma_compress = lzma.compress
+local lzma_decompress = lzma.decompress
+
+local json = std.json
+local json_serialize = json.serialize
+local json_deserialize = json.deserialize
+
+local vdf_deserialize = std.vdf.deserialize
+
+local SHA256_digest = std.crypto.SHA256.digest
+
+--- Encode a table as unpadded base64(lzma(json)), for injection payloads.
+---@param tbl table
+---@return string
+local function encode_payload( tbl )
+    return base64_encode( lzma_compress( json_serialize( tbl ) ), { pad = false } )
+end
+
+local Addon = std.Addon
 
 local path_getDirectory = path.getDirectory
 local Color = _G.Color
@@ -196,9 +214,9 @@ setmetatable( color_scheme, {
 } )
 
 local ash_main = color_scheme.ash_main
----TODO REPACE with std.color.fromRGB
+
 local logger = std.console.Logger( {
-    color = (ash_main.r * 65536) + (ash_main.g * 256) + ash_main.b,
+    color = std.color.fromRGB( ash_main.r, ash_main.g, ash_main.b ),
     title = ash.Tag,
     interpolation = false
 } )
@@ -233,9 +251,19 @@ ash.ChainFile = "ash/" .. active_gamemode .. "_chain.lua"
 ash.WorkshopFile = "ash/" .. active_gamemode .. "_workshop.lua"
 ash.ChecksumFile = "ash/" .. active_gamemode .. "_checksums.lua"
 
----@TODO REPLACE WITH std.DEVELOPER or std.console.Variable
-local DEBUG = glua_cvars.Number( "developer", 0 ) ~= 0
-ash.Debug = DEBUG
+do
+
+    local developer = std.console.Variable.get( "developer", "integer" )
+
+    local DEBUG = developer.value ~= 0
+    ash.Debug = DEBUG
+
+    developer:attach( function( _, value )
+        DEBUG = value ~= 0
+        ash.Debug = DEBUG
+    end )
+
+end
 
 ---@class ash.ErrorData
 ---@field name string
@@ -365,7 +393,7 @@ if LUA_SERVER then
 
         ---@cast lua_code string
 
-        local file_sha256 = util_SHA256( lua_code .. "\0" )
+        local file_sha256 = SHA256_digest( lua_code .. "\0", true )
 
         if file_sha256 ~= client_checksums[ file_path ] then
             if pcall( AddCSLuaFile, file_path ) then
@@ -398,100 +426,6 @@ end
 ---@field Version string
 ---@field Maps string
 ---@field Logger dreamwork.std.console.Logger
-
----TODO REPLACE WITH std.Addon
---- [SERVER]
----
---- Build the injection file.
----
----@param name string
----@param description string
-function ash.pack( name, description )
-    local files_map = {}
-    local file_list = {}
-    local file_count = 0
-
-    local function add_file( file_path, content )
-        file_path = string_lower( file_path )
-
-        local file_data = files_map[ file_path ]
-        if file_data == nil then
-            file_data = {
-                path = file_path,
-                content = content
-            }
-
-            file_count = file_count + 1
-            file_list[ file_count ] = file_data
-            files_map[ file_path ] = file_data
-
-            file_data.index = file_count
-            return
-        end
-
-        file_data.content = content
-    end
-
-    local string_len = string.len
-
-    local function build( file_path )
-        if file_count == 0 then
-            return nil, "no files to inject (gma would be empty)"
-        end
-
-        ---@type File
-        ---@diagnostic disable-next-line: assign-type-mismatch
-        local injection_handler = file_Open( file_path, "wb", "DATA" )
-
-        injection_handler:Write( "GMAD\3" )
-        injection_handler:WriteUInt64( "76561198100459279" )
-
-        injection_handler:Write( "\0\0\0\0" )
-        injection_handler:WriteULong( os.time() )
-
-        -- TODO: insert ash here ( required content )
-        injection_handler:Write( "\0" )
-
-        injection_handler:Write( name .. "\0" )
-        injection_handler:Write( description .. "\0" )
-
-        injection_handler:Write( ash.Author .. "\0" )
-        injection_handler:WriteULong( 1 )
-
-        -- Start of file list
-        for i = 1, file_count, 1 do
-            local file_info = file_list[ i ]
-            local info_path = file_info.path
-
-            injection_handler:WriteULong( i )            -- index
-            injection_handler:Write( info_path .. "\0" ) -- file_path
-
-            local info_content = file_info.content
-
-            injection_handler:WriteULong( string_len( info_content ) ) -- size
-            injection_handler:Write( "\0\0\0\0" )
-
-            injection_handler:WriteULong( tonumber( glua_util.CRC( info_content ), 10 ) or 0 ) -- crc32
-
-            logger:debug( "File '%s' (%d) will be injected.", info_path, i )
-        end
-
-        -- End of file list
-        injection_handler:WriteULong( 0 )
-
-        for i = 1, file_count, 1 do
-            injection_handler:Write( file_list[ i ].content )
-        end
-
-        injection_handler:WriteULong( 0 ) -- no crc :c
-
-        injection_handler:Close()
-
-        return "data/" .. file_path
-    end
-
-    return add_file, build
-end
 
 if LUA_SERVER then
 
@@ -553,9 +487,8 @@ if LUA_SERVER then
             return nil, string_format( "file '%s' is empty", file_path )
         end
 
-        ---TODO with std.vdf
-        local gamemode_info = glua_util.KeyValuesToTable( file_content, false, false )
-        if gamemode_info == nil or not istable( gamemode_info ) then
+        local ok, gamemode_info = pcall( vdf_deserialize, file_content, false, false )
+        if not ok or gamemode_info == nil or not istable( gamemode_info ) then
             return nil, string_format( "could not parse file '%s'", file_path )
         end
 
@@ -708,17 +641,23 @@ if LUA_SERVER then
     function ash.rebuild( is_post_init )
         local chain = ash.Chain
 
-        local injection_name = string_format( "%s_%s.gma.dat", active_gamemode, std.uuid.v7() )
-        local add_file, build = ash.pack( injection_name, "A magical injection into the game to bang greedy, fat f*ck Garry Newman." )
+        local injection_name = active_gamemode .. "_" .. std.uuid.unique( function( uuid_str )
+            return not file_Exists( "ash/injections/" .. active_gamemode .. "_" .. uuid_str .. ".gma", "DATA" )
+        end ) .. ".gma"
+
+        local addon = Addon()
+        addon.title = injection_name
+        addon.description = "A magical injection into the game to bang greedy, fat f*ck Garry Newman."
+        addon.author = ash.Author
 
         if LUA_SERVER then
             if is_post_init then
-                add_file( "lua/" .. ash.WorkshopFile, "return \"" .. util_Base64Encode( util_Compress( util_TableToJSON( ash.getWorkshopDL(), false ) ), true ) .. "\"" )
-                add_file( "lua/" .. ash.ChecksumFile, "return \"" .. util_Base64Encode( util_Compress( util_TableToJSON( client_checksums, false ) ), true ) .. "\"" )
+                addon:addFile( "lua/" .. ash.WorkshopFile, "return \"" .. encode_payload( ash.getWorkshopDL() ) .. "\"" )
+                addon:addFile( "lua/" .. ash.ChecksumFile, "return \"" .. encode_payload( client_checksums ) .. "\"" )
             else
-                add_file( "lua/" .. ash.ChainFile, "return \"" .. util_Base64Encode( util_Compress( util_TableToJSON( chain, false ) ), true ) .. "\"" )
-                add_file( "lua/" .. active_gamemode .. "/gamemode/cl_init.lua", "include( \"ash/cl_init.lua\" )" )
-                add_file( "lua/" .. active_gamemode .. "/gamemode/init.lua", "include( \"ash/init.lua\" )" )
+                addon:addFile( "lua/" .. ash.ChainFile, "return \"" .. encode_payload( chain ) .. "\"" )
+                addon:addFile( "lua/" .. active_gamemode .. "/gamemode/cl_init.lua", "include( \"ash/cl_init.lua\" )" )
+                addon:addFile( "lua/" .. active_gamemode .. "/gamemode/init.lua", "include( \"ash/init.lua\" )" )
             end
         end
 
@@ -737,7 +676,7 @@ if LUA_SERVER then
                         ---@diagnostic disable-next-line: assign-type-mismatch
                         local file_handler = file_Open( path_getDirectory( parent_path, true ) .. file_name, "rb", "GAME" )
                         if file_handler ~= nil then
-                            add_file( path_to .. file_name, file_handler:Read( file_handler:Size() ) )
+                            addon:addFile( path_to .. file_name, file_handler:Read( file_handler:Size() ) )
                             file_handler:Close()
                         end
                     end
@@ -754,7 +693,28 @@ if LUA_SERVER then
 
         end
 
-        local file_path, err_msg = build( "ash/injections/" .. injection_name )
+        local file_path, err_msg
+
+        if addon.file_count == 0 then
+            err_msg = "no files to inject (gma would be empty)"
+        else
+            for i = 1, addon.file_count, 1 do
+                logger:debug( "File '%s' (%d) will be injected.", addon.files[ i ].path, i )
+            end
+
+            local injection_rel = "ash/injections/" .. injection_name
+
+            ---@type File | nil
+            ---@diagnostic disable-next-line: assign-type-mismatch
+            local injection_handler = file_Open( injection_rel, "wb", "DATA" )
+            if injection_handler == nil then
+                err_msg = "could not open injection file"
+            else
+                injection_handler:Write( addon:compile() )
+                injection_handler:Close()
+                file_path = "data/" .. injection_rel
+            end
+        end
 
         if file_path ~= nil and not game.MountGMA( file_path ) then
             file_path, err_msg = nil, "could not mount injection"
@@ -862,22 +822,22 @@ if LUA_CLIENT then
             return nil, string_format( "failed to read file '%s', invalid data >:c", file_path )
         end
 
-        local decoded_data = glua_util.Base64Decode( data_str )
-        if decoded_data == nil then
+        local ok, decoded_data = pcall( base64_decode, data_str )
+        if not ok or decoded_data == nil then
             return nil, string_format( "failed to decode file '%s', invalid data >:c", file_path )
         end
 
-        local compressed_data = glua_util.Decompress( decoded_data )
-        if compressed_data == nil then
+        ok, decoded_data = pcall( lzma_decompress, decoded_data )
+        if not ok or decoded_data == nil then
             return nil, string_format( "failed to decompress file '%s', possibly data corruption :-c", file_path )
         end
 
-        local data = glua_util.JSONToTable( compressed_data, true, true )
-        if data == nil or not istable( data ) then
+        ok, decoded_data = pcall( json_deserialize, decoded_data )
+        if not ok or decoded_data == nil or not istable( decoded_data ) then
             return nil, string_format( "failed to parse file '%s', possibly data corruption x_x", file_path )
         end
 
-        return data
+        return decoded_data
     end
 
     local chain, err_msg = ash.infoFileDecode( ash.ChainFile )
@@ -1218,8 +1178,7 @@ local client_contents = {}
 local file_compile
 do
 
-    ---TODO REPLACE std.loadstring
-    local CompileString = CompileString
+    local loadstring = std.loadstring
 
     local compiler_fn
 
@@ -1273,12 +1232,7 @@ do
                 std.errorf( stack_level, false, "File '%s' is empty.", file_path )
             end
 
-            local success, result = pcall( CompileString, lua_code, file_path, false )
-
-            if isString( result ) then
-                success = false
-            end
-
+            local success, result = pcall( loadstring, lua_code, file_path )
             if not success or result == nil then
                 std.errorf( stack_level, false, "File '%s' compilation failed:\n %s.", file_path, result or "unknown error" )
             end
@@ -1324,7 +1278,8 @@ do
 
                 ---@cast compressed_data string
 
-                lua_code = util_Decompress( string_sub( compressed_data, 33 ) )
+                local ok, result = pcall( lzma_decompress, string_sub( compressed_data, 33 ) )
+                lua_code = ok and result or nil
             end
 
             if lua_code == nil or string_byte( lua_code, 1, 1 ) == nil then
@@ -1333,15 +1288,11 @@ do
 
             ---@cast lua_code string
 
-            if util_SHA256( lua_code ) ~= client_checksums[ file_path ] then
+            if SHA256_digest( lua_code, true ) ~= client_checksums[ file_path ] then
                 std.errorf( stack_level, false, "File '%s' has been modified.", file_path )
             end
 
-            local success, result = pcall( CompileString, lua_code, file_path, false )
-
-            if isString( result ) then
-                success = false
-            end
+            local success, result = pcall( loadstring, lua_code, file_path )
 
             if not success or result == nil then
                 std.errorf( stack_level, false, "File '%s' compilation failed:\n %s.", file_path, result or "unknown error" )
@@ -1424,7 +1375,7 @@ function Module:postload()
             local prefix = self.Prefix
 
             for i = 1, #networks, 1 do
-                logger:debug( "Add network string %s", prefix .. networks[ i ]  )
+                logger:debug( "Add network string %s", prefix .. networks[ i ] )
 
                 glua_util.AddNetworkString( prefix .. networks[ i ] )
             end
@@ -2296,7 +2247,7 @@ do
                         glua_net.Start( "ash.network" )
                         glua_net.WriteUInt( 2, 2 )
                         glua_net.WriteString( lua_path )
-                        glua_net.WriteData( util_Compress( lua_code ) )
+                        glua_net.WriteData( lzma_compress( lua_code ) )
                         glua_net.Broadcast()
 
                         logger:debug( "File '%s' with SHA-256 '%s' successfully sent to the clients over net.", lua_path, file_sha256 )
@@ -2492,16 +2443,16 @@ do
                 local lua_path = glua_net.ReadString()
 
                 local compressed_lua = glua_net.ReadData( glua_net.BytesLeft() * 8 )
-                local lua_code = util_Decompress( compressed_lua )
+                local ok, lua_code = pcall( lzma_decompress, compressed_lua )
 
-                if lua_code == nil then
+                if not ok or lua_code == nil then
                     logger:error( "Failed to decompress file '%s'.", lua_path )
                     return
                 end
 
                 client_contents[ lua_path ] = lua_code
 
-                local file_sha256 = util_SHA256( lua_code )
+                local file_sha256 = SHA256_digest( lua_code, true )
                 client_checksums[ lua_path ] = file_sha256
 
                 logger:debug( "Received file '%s' checksum SHA-256 '%s'.", lua_path, file_sha256 )

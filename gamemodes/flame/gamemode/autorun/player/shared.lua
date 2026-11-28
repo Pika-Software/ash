@@ -326,73 +326,78 @@ end )
 do
 
     local Entity_LookupBone = Entity.LookupBone
+    local Entity_GetBoneMatrix = Entity.GetBoneMatrix
+    local view_getAimVector = ash_view.getAimVector
 
-    local util_TraceLine = util.TraceLine
+    -- Max distance from hand for a trusted weapon muzzle. HL2 worldmodels often
+    -- report a garbage muzzle (feet / floor) on the server; those must be ignored.
+    local MUZZLE_HAND_MAX_DIST_SQR = 32 * 32
 
-    ---@type TraceResult
-    local trace_result = {}
-
-    ---@type Trace
-    local trace = {
-        output = trace_result
-    }
-
+    --- Hand/gun origin with a client/server-safe direction.
+    --- Dir must NOT come from bones: client and server poses diverge, so predicted
+    --- tracers and server hits disagree. m_vAim is networked and shared.
+    --- Return true so the engine applies Src/Dir.
     ---@param pl Player
     ---@param data Bullet
+    ---@return boolean
     local function data_setup( pl, data )
-        local start_pos
+        local hand_pos
 
-        local forearm_bone_id = Entity_LookupBone( pl, "ValveBiped.Bip01_R_Forearm" )
-        if forearm_bone_id ~= nil then
-            local matrix = pl:GetBoneMatrix( forearm_bone_id )
+        local hand = Entity_LookupBone( pl, "ValveBiped.Bip01_R_Hand" )
+        if hand ~= nil then
+            local matrix = Entity_GetBoneMatrix( pl, hand )
             if matrix ~= nil then
-                start_pos = matrix:GetTranslation()
+                hand_pos = matrix:GetTranslation()
             end
         end
 
-        if start_pos == nil then
-            start_pos = pl:EyePos()
+        local shoot_pos = hand_pos
+
+        local weapon = pl:GetActiveWeapon()
+        if weapon ~= nil and Entity_IsValid( weapon ) and hand_pos ~= nil then
+            local muzzle_id = weapon:LookupAttachment( "muzzle" )
+            if muzzle_id ~= nil and muzzle_id > 0 then
+                local muzzle = weapon:GetAttachment( muzzle_id )
+                if muzzle ~= nil and muzzle.Pos:DistToSqr( hand_pos ) <= MUZZLE_HAND_MAX_DIST_SQR then
+                    shoot_pos = muzzle.Pos
+                end
+            end
         end
 
-        local shoot_pos = pl:GetShootPos()
-        data.Src = shoot_pos
+        data.Src = shoot_pos or pl:EyePos()
+        data.Dir = view_getAimVector( pl )
 
-        local dir = shoot_pos - start_pos
-        dir:Normalize()
-        data.Dir = dir
-
-        -- local eye_pos = pl:EyePos()
-        -- trace.start = eye_pos
-        -- trace.endpos = eye_pos + pl:GetAimVector() * 16384
-
-        -- trace.start = shoot_pos
-        -- trace.endpos = shoot_pos + dir * 16384
-        -- trace.filter = pl
-
-        -- util_TraceLine( trace )
-
-        -- debug.overlay.line( shoot_pos, trace_result.HitPos or trace.endpos, 255, 0, 0, true, 10 )
-        -- data.Dir = ((trace_result.HitPos or trace.endpos) - shoot_pos):GetNormalized()
+        return true
     end
-
 
     ---@param entity Entity
     ---@param data Bullet
+    ---@return boolean?
     hook.Add( "EntityFireBullets", "BulletFix", function( entity, data )
+        local pl
+
         if entity:IsPlayer() then
             ---@cast entity Player
-
-            if hook_Run( "flame.player.PlayerHandAim", entity ) ~= false then
-                data_setup( entity, data )
-            end
+            pl = entity
         elseif entity:IsWeapon() then
             local owner = entity:GetOwner()
-            if owner and owner:IsValid() and owner:IsPlayer() then
+            if owner ~= nil and owner:IsValid() and owner:IsPlayer() then
                 ---@cast owner Player
-                data_setup( owner, data )
+                pl = owner
             end
         end
-    end, PRE_HOOK )
+
+        if pl == nil then
+            return
+        end
+
+        -- Alium: false when alium.camera.source is on → keep engine screen-center aim.
+        if hook_Run( "flame.player.PlayerHandAim", pl ) == false then
+            return
+        end
+
+        return data_setup( pl, data )
+    end, PRE_HOOK_RETURN )
 
 end
 
