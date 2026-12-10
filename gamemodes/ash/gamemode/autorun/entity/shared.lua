@@ -1311,14 +1311,156 @@ end
 
 do
 
+    local Entity_GetPos = Entity.GetPos
+    local Entity_GetPhysicsObject = Entity.GetPhysicsObject
+
+    local Physics_IsAsleep = Physics.IsAsleep
+    local Physics_IsMoveable = Physics.IsMoveable
+
     local ents_Iterator = ents.Iterator
+    local entity_positions = setmetatable( {}, {
+        __index = function( self, entity )
+            local position = Vector( 0, 0, 0 )
+
+            rawset( self, entity, position )
+
+            return position
+        end
+    } )
+
+    gc.setTableRules( entity_positions, true )
+    gc.setup( entity_positions, "Entity" )
+
+    local classes_skip_check_position = {
+        [ "world" ] = true,
+        [ "worldspawn" ] = true,
+        [ "prop_static" ] = true,
+        [ "func_brush" ] = true,
+        [ "func_detail" ] = true,
+        [ "func_wall" ] = true,
+        [ "func_wall_toggle" ] = true,
+        [ "func_illusionary" ] = true,
+        [ "func_lod" ] = true,
+        [ "func_occluder" ] = true,
+        [ "func_areaportal" ] = true,
+        [ "func_areaportalwindow" ] = true,
+        [ "func_viscluster" ] = true,
+        [ "func_smokevolume" ] = true,
+        [ "func_dustmotes" ] = true,
+        [ "func_dustcloud" ] = true,
+        [ "func_precipitation" ] = true,
+        [ "func_ladder" ] = true,
+        [ "func_clip_vphysics" ] = true,
+        [ "func_nav_blocker" ] = true,
+        [ "func_nav_avoid" ] = true,
+        [ "func_nav_prefer" ] = true,
+        [ "trigger_once" ] = true,
+        [ "trigger_multiple" ] = true,
+        [ "trigger_hurt" ] = true,
+        [ "trigger_push" ] = true,
+        [ "trigger_teleport" ] = true,
+        [ "trigger_soundscape" ] = true,
+        [ "trigger_look" ] = true,
+        [ "trigger_proximity" ] = true,
+        [ "trigger_remove" ] = true,
+        [ "trigger_gravity" ] = true,
+        [ "trigger_wind" ] = true,
+        [ "info_target" ] = true,
+        [ "info_null" ] = true,
+        [ "info_node" ] = true,
+        [ "info_node_air" ] = true,
+        [ "info_node_link" ] = true,
+        [ "info_landmark" ] = true,
+        [ "info_player_start" ] = true,
+        [ "info_player_deathmatch" ] = true,
+        [ "info_player_combine" ] = true,
+        [ "info_player_rebel" ] = true,
+        [ "info_player_counterterrorist" ] = true,
+        [ "info_player_terrorist" ] = true,
+        [ "info_player_teamspawn" ] = true,
+        [ "info_teleport_destination" ] = true,
+        [ "info_particle_system" ] = true,
+        [ "infodecal" ] = true,
+        [ "info_overlay" ] = true,
+        [ "light" ] = true,
+        [ "light_spot" ] = true,
+        [ "light_environment" ] = true,
+        [ "light_dynamic" ] = true,
+        [ "env_projectedtexture" ] = true,
+        [ "env_fog_controller" ] = true,
+        [ "env_sun" ] = true,
+        [ "env_sky" ] = true,
+        [ "env_skypaint" ] = true,
+        [ "env_tonemap_controller" ] = true,
+        [ "env_wind" ] = true,
+        [ "env_soundscape" ] = true,
+        [ "env_soundscape_proxy" ] = true,
+        [ "env_soundscape_triggerable" ] = true,
+        [ "env_cubemap" ] = true,
+        [ "env_detail_controller" ] = true,
+        [ "env_smokestack" ] = true,
+        [ "env_sprite" ] = true,
+        [ "env_lightglow" ] = true,
+        [ "env_screenoverlay" ] = true,
+        [ "env_fade" ] = true,
+        [ "env_shake" ] = true,
+        [ "env_message" ] = true,
+        [ "env_texturetoggle" ] = true,
+        [ "shadow_control" ] = true,
+        [ "sky_camera" ] = true,
+        [ "color_correction" ] = true,
+        [ "color_correction_volume" ] = true,
+        [ "water_lod_control" ] = true,
+        [ "postprocess_controller" ] = true,
+        [ "fog_volume" ] = true,
+        [ "ambient_generic" ] = true,
+        [ "logic_auto" ] = true,
+        [ "logic_relay" ] = true,
+        [ "logic_timer" ] = true,
+        [ "logic_case" ] = true,
+        [ "logic_compare" ] = true,
+        [ "logic_branch" ] = true,
+        [ "logic_script" ] = true,
+        [ "logic_collision_pair" ] = true,
+        [ "math_counter" ] = true,
+        [ "math_remap" ] = true,
+        [ "game_text" ] = true,
+        [ "game_end" ] = true,
+        [ "game_score" ] = true,
+        [ "game_zone_player" ] = true,
+        [ "point_template" ] = true,
+        [ "point_clientcommand" ] = true,
+        [ "point_servercommand" ] = true,
+        [ "point_viewcontrol" ] = true,
+        [ "phys_constraintsystem" ] = true,
+        [ "filter_activator_name" ] = true,
+        [ "filter_activator_class" ] = true,
+        [ "filter_damage_type" ] = true,
+        [ "filter_multi" ] = true,
+        [ "path_corner" ] = true,
+        [ "path_track" ] = true,
+        [ "move_rope" ] = true,
+        [ "keyframe_rope" ] = true
+    }
+
+    ash_entity.classes_skip_check_position = classes_skip_check_position
 
     hook.Add( "Tick", "Ticking", function()
         for _, entity in ents_Iterator() do
+            if not classes_skip_check_position[ Entity_GetClass( entity ) ] then
+                local position = Entity_GetPos( entity )
+                local old_position = entity_positions[ entity ]
+
+                if old_position ~= position then
+                    entity_positions[ entity ] = position
+
+                    hook_Run( "ash.entity.ChangePosition", entity, old_position, position )
+                end
+            end
+
             hook_Run( "ash.entity.Tick", entity )
         end
     end, PRE_HOOK )
-
 end
 
 --- [SHARED]

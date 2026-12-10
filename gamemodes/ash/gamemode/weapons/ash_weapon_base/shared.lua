@@ -275,22 +275,6 @@ local defaults_animations = {
     }
 }
 
-function SWEP:addNetwork( ntype, name )
-    local networks = self.networks or {}
-    self.networks = networks
-
-    local types = networks[ ntype ] or 0
-
-    types = types + 1
-    networks[ ntype ] = types
-
-    self:NetworkVar( ntype, types - 1, name )
-
-    self[ "get" .. name ] = self[ "Get" .. name ]
-    self[ "set" .. name ] = self[ "Set" .. name ]
-end
-
-
 do
     ash_nw3.register( "ash.weapon.Clip1", "uint16", ash_nw3.SEND_PVS )
     ash_nw3.register( "ash.weapon.Clip2", "uint16", ash_nw3.SEND_PVS )
@@ -324,7 +308,6 @@ do
     function SWEP:setClip2( amount )
         ash_nw3_set( self, "ash.weapon.Clip2", amount )
     end
-
 
     ---@param amount number
     function SWEP:takePrimaryAmmo( amount )

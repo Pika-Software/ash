@@ -5,6 +5,8 @@ local registered_vars = nw3.registered_vars
 
 local Entity_EntIndex = Entity.EntIndex
 
+local id_to_name = nw3.id_to_name
+
 --- entity index -> { [ 0 ] = count, { key, value }, ... }
 ---@type table<number, table>
 local unknown_entity_map = {}
@@ -12,7 +14,14 @@ local unknown_entity_map = {}
 net.Receive( "send", function()
 	local entity_id = net.ReadUInt( 32 )
 	local entity = Entity( entity_id )
-	local key = net.ReadString()
+	local key_id = net.ReadUInt( 12 )
+	local key = id_to_name[ key_id ]
+
+	if key == nil then
+		ash.Logger:warn( "Unknown key! key = %d", key_id )
+		return
+	end
+
 
 	local data = registered_vars[ key ]
 
@@ -33,6 +42,7 @@ net.Receive( "send", function()
 
 		local count = pending[ 0 ] + 1
 
+		---@diagnostic disable-next-line: assign-type-mismatch
 		pending[ count ] = { key, value }
 		pending[ 0 ] = count
 

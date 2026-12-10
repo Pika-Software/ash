@@ -325,7 +325,8 @@ console = std.console
 path = std.path
 http = std.http.client
 raw = std.raw
-gc = std.gc
+---@class ash.gc : dreamwork.std.gc
+gc = {}
 
 setTimeout = std.setTimeout
 printf = std.printf

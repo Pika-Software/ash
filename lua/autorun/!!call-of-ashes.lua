@@ -917,7 +917,91 @@ environment.table = table
 environment.class = class
 environment.debug = debug
 environment.path = path
-environment.gc = std.gc
+
+do
+    local dw_gc = std.gc
+
+    ---@class ash.gc : dreamwork.std.gc
+    local ash_gc = setmetatable( {}, {
+        __index = function( self, key )
+            local v = dw_gc[ key ]
+
+            if v ~= nil then
+                rawset( self, key, v )
+            end
+            return v
+        end,
+    } )
+
+    local gc_tables_entity = { [ -1 ] = {}, [ 0 ] = 0 }
+    local gc_tables_entity_index = { [ -1 ] = {}, [ 0 ] = 0 }
+    local gc_tables_player = { [ -1 ] = {}, [ 0 ] = 0 }
+    local gc_tables_player_userid = { [ -1 ] = {}, [ 0 ] = 0 }
+    local gc_tables_player_accountid = { [ -1 ] = {}, [ 0 ] = 0 }
+    local gc_tables_player_steamid = { [ -1 ] = {}, [ 0 ] = 0 }
+    local gc_tables_player_steamid64 = { [ -1 ] = {}, [ 0 ] = 0 }
+
+    local gc_methods = {
+        [ "Entity" ] = gc_tables_entity,
+        [ "EntIndex" ] = gc_tables_entity_index,
+        [ "Player" ] = gc_tables_player,
+        [ "UserID" ] = gc_tables_player_userid,
+        [ "SteamID" ] = gc_tables_player_steamid,
+        [ "SteamID64" ] = gc_tables_player_steamid64,
+        [ "AccountID" ] = gc_tables_player_accountid,
+    }
+
+    ---@param tbl table
+    ---@param setup_type "Entity" | "EntIndex" | "UserID" | "Player" | "SteamID" | "SteamID64" | "AccountID"
+    function ash_gc.setup( tbl, setup_type )
+        local tbl_entity = gc_methods[ setup_type ]
+        if tbl_entity == nil then return end
+
+        if not tbl_entity[ -1 ][ tbl ] then
+            local count = tbl_entity[ 0 ] + 1
+            tbl_entity[ count ] = tbl
+            tbl_entity[ 0 ] = count
+
+            tbl_entity[ -1 ][ tbl ] = true
+        end
+    end
+
+    local function removeFromTable( tbl, entity, get_method )
+        local key
+
+        if get_method then
+            key = entity[ get_method ]( entity )
+        else
+            key = entity
+        end
+
+        for i = 1, tbl[ 0 ] do
+            tbl[ i ][ key ] = nil
+        end
+    end
+
+    hook.Add( "EntityRemoved", "ash.gc", function( entity, full_update )
+        if full_update then
+            return
+        end
+
+        removeFromTable( gc_tables_entity_index, entity, "EntIndex" )
+
+        if entity:IsPlayer() then
+            removeFromTable( gc_tables_player, entity )
+
+            if not entity:IsBot() then
+                removeFromTable( gc_tables_player_userid, entity, "UserID" )
+                removeFromTable( gc_tables_player_accountid, entity, "AccountID" )
+                removeFromTable( gc_tables_player_steamid, entity, "SteamID" )
+                removeFromTable( gc_tables_player_steamid64, entity, "SteamID64" )
+            end
+        end
+    end )
+
+    environment.gc = ash_gc
+end
+
 environment.raw = raw
 
 environment.printf = std.printf
