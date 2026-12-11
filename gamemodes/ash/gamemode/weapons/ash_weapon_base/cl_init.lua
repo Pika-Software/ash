@@ -153,7 +153,7 @@ do
 
 
     function SWEP:calcView( view )
-        view.origin, view.angles = LocalToWorld( vector_origin, self:GetKick(), view.origin, view.angles )
+        view.origin, view.angles = LocalToWorld( vector_origin, self:GetKick() + self:getPunch(), view.origin, view.angles )
 
         if self:getInSight() then
             local state_zoom = ( self.Secondary.SightStateZoom[ self:getSightState() ] or 1)
@@ -206,7 +206,7 @@ do
             end
         end
 
-        local kick = self:GetKick()
+        local kick = self:GetKick() + self:getPunch()
 
         local sight_pos, sight_ang = self.Secondary.ViewModelSightPos, self.Secondary.ViewModelSightAng
 

@@ -143,6 +143,8 @@ local math_floor = math.floor
 ---@field getIsMissfireFixingFastTime fun( self: self ): number
 ---@field setVMTime fun( self: self, float: number )
 ---@field getVMTime fun( self: self ): number
+---@field setPunch fun( self: self, angle: Angle )
+---@field getPunch fun( self: self ): Angle
 ---@field setVMDuration fun( self: self, float: number )
 ---@field getVMDuration fun( self: self ): number
 ---@field ViewKickList? Angle[]
@@ -421,6 +423,8 @@ function SWEP:SetupDataTables()
 
     self:addNW3( "uint16", "VMWeightedSequence" )
     self:addNW3( "uint16", "ReabilityAmount" )
+
+    self:addNW3( "angle", "Punch" )
 
     if SERVER then
         self:setKickReset( -1 )
@@ -723,6 +727,8 @@ do
             end
         end
 
+        self:punchThink()
+
         self:actionRun( "think" )
 
         self.noSendContext = false
@@ -877,6 +883,7 @@ function SWEP:Deploy()
         self:Reload( len )
     end
 
+    self:setPunch( Angle( 0, 0, 0 ) )
     self:actionRun( "deploy" )
 
     return true
@@ -1240,7 +1247,7 @@ do
 
         local kick = self:GetKick()
 
-        local ang = angle + kick + Player_GetViewPunchAngles( owner )
+        local ang = angle + kick + Player_GetViewPunchAngles( owner ) + self:getPunch()
         data.angle = ang
 
         self:actionRun( "shootAngle", data )
@@ -1625,6 +1632,59 @@ do
     end
 end
 
+do
+    SWEP.speedPunch = 0
+    function SWEP:punch( angle_max )
+        local angle = Angle( angle_max[ 1 ] * 0.2, angle_max[ 2 ] * 0.2, angle_max[ 3 ] * 0.2 )
+        local cur_punch = self:getPunch()
+
+        local max_ang_x = angle_max[ 1 ]
+        local max_ang_y = angle_max[ 2 ]
+        local max_ang_z = angle_max[ 3 ]
+
+        local x = cur_punch[ 1 ] + angle[ 1 ]
+        if max_ang_x > 0 then
+            x = math_min( x, max_ang_x )
+        else
+            x = math_max( x, max_ang_x )
+        end
+
+        local y = cur_punch[ 2 ] + angle[ 2 ]
+        if max_ang_y > 0 then
+            y = math_min( y, max_ang_y )
+        else
+            y = math_max( y, max_ang_y )
+        end
+
+        local z = cur_punch[ 2 ] + angle[ 2 ]
+        if max_ang_y > 0 then
+            z = math_min( z, max_ang_z )
+        else
+            z = math_max( z, max_ang_z )
+        end
+
+        self:setPunch( Angle( x, y, z ) )
+        self.speedPunch = 0
+    end
+
+    local tick = engine.TickInterval()
+    function SWEP:punchThink()
+        local cur_punch = self:getPunch()
+        local speed_punch = self.speedPunch
+        speed_punch = math_approach( speed_punch, 15, tick * 25 )
+
+        self.speedPunch = speed_punch
+
+        local speed = speed_punch * tick
+
+        local x = math.lerp( speed, cur_punch[ 1 ], 0 )
+        local y = math.lerp( speed, cur_punch[ 2 ], 0 )
+        local z = math.lerp( speed, cur_punch[ 3 ], 0 )
+
+        self:setPunch( Angle( x, y, z ) )
+    end
+end
+
 ---@param owner Player
 ---@param position Vector
 ---@param angle Angle
@@ -1652,9 +1712,11 @@ function SWEP:primaryAttack( owner, position, angle, time )
 
     ---kick
     do
+        local kick = self:calcKick( )
         self:addKick( self:calcKick( ) )
         self:setShootReset( curTime + .5 )
         self:setShoot( self:getCurShoot() + 1 )
+        self:punch( kick * 2 )
     end
 
     ---reability
