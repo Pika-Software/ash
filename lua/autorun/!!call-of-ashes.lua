@@ -89,7 +89,9 @@ local watchdog_files = {}
 local watchdog_files_map = {}
 local watchdog_files_count = 0
 
-local watchdogCallback
+local function watchdogCallback( pth )
+
+end
 
 local file_Time = file.Time
 
@@ -251,18 +253,18 @@ ash.ChainFile = "ash/" .. active_gamemode .. "_chain.lua"
 ash.WorkshopFile = "ash/" .. active_gamemode .. "_workshop.lua"
 ash.ChecksumFile = "ash/" .. active_gamemode .. "_checksums.lua"
 
+local DEBUG
 do
 
     local developer = std.console.Variable.get( "developer", "integer" )
 
-    local DEBUG = developer.value ~= 0
+    DEBUG = developer.value ~= 0
     ash.Debug = DEBUG
 
     developer:attach( function( _, value )
         DEBUG = value ~= 0
         ash.Debug = DEBUG
     end )
-
 end
 
 ---@class ash.ErrorData
@@ -2311,17 +2313,26 @@ do
 
     handlers.autorun = handlers.modules
 
-    if LUA_SERVER and DEBUG then
+    if LUA_SERVER then
         watchdogCallback = function( pth )
-            local gamemode_name, module_type, directory_path, file_name = string_match( pth, "([^/]+)/gamemode/([^/]+)/(.+)/([^/]+)" )
-            if gamemode_name == nil or module_type == nil or directory_path == nil then
+            if not ash.Debug then return end
+
+            local gamemode_name, module_type, rest = string_match( pth, "^([^/]+)/gamemode/([^/]+)/(.+)$" )
+            if gamemode_name == nil or module_type == nil or rest == nil then
                 return
+            end
+
+            local directory_path, file_name = string_match( rest, "^(.+)/([^/]+)$" )
+            if directory_path == nil then
+                file_name = rest
+                directory_path = string_match( rest, "^(.+)%.lua$" )
+                if directory_path == nil then return end
             end
 
             local handler = handlers[ module_type ]
             if handler == nil then return end
 
-            local lua_path = string_format( "%s/gamemode/%s/%s/%s", gamemode_name, module_type, directory_path, file_name )
+            local lua_path = pth
 
             if client_checksums[ lua_path ] ~= nil then
                 local has_changes, lua_code, file_sha256 = clientFileSend( lua_path, 2, true )
