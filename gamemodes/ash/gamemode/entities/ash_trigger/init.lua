@@ -19,14 +19,26 @@ function ENT:setup( mins, maxs )
     self.Maxs = maxs
 end
 
+function ENT:KeyValue( key, value )
+    if key == "model" then
+        self.BrushModel = value
+    end
+end
+
 function ENT:Initialize()
+    if self.BrushModel then
+        self:SetModel( self.BrushModel )
+    end
+
+    local mins, maxs = self:GetCollisionBounds()
     self:SetCollisionGroup( COLLISION_GROUP_DEBRIS_TRIGGER )
     self:SetMoveType( MOVETYPE_NONE )
-    self:SetSolid( SOLID_BBOX )
+    self:SetSolid( SOLID_BSP )
+    self:SetTrigger( true )
+    self:AddSolidFlags( FSOLID_NOT_SOLID + FSOLID_TRIGGER )
     self:DrawShadow( false )
     self:SetNoDraw( true )
 
-    self:SetTrigger( true )
     if self.Mins and self.Maxs then
         self:setup( self.Mins, self.Maxs )
     end
@@ -77,6 +89,7 @@ function ENT:Touch( entity )
     self:touch( entity )
     hook_Run( "ash.trigger.Touch", entity )
 end
+
 
 do
     local table_removeByValue = table.removeByValue
