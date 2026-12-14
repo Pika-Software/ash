@@ -5,6 +5,7 @@ local OrderVectors = OrderVectors
 ---@field EntityMap table
 ---@field Mins Vector
 ---@field Maxs Vector
+---@field BrushModel string
 local ENT = ENT
 
 ENT.Type = "brush"
@@ -25,26 +26,29 @@ function ENT:KeyValue( key, value )
     end
 end
 
-function ENT:Initialize()
-    if self.BrushModel then
-        self:SetModel( self.BrushModel )
+do
+    local solid_flags = bit.bor( FSOLID_NOT_SOLID, FSOLID_TRIGGER )
+    function ENT:Initialize()
+        if self.BrushModel then
+            self:SetModel( self.BrushModel )
+        end
+
+        local mins, maxs = self:GetCollisionBounds()
+        self:SetCollisionGroup( COLLISION_GROUP_DEBRIS_TRIGGER )
+        self:SetMoveType( MOVETYPE_NONE )
+        self:SetSolid( SOLID_BSP )
+        self:SetTrigger( true )
+        self:AddSolidFlags( solid_flags )
+        self:DrawShadow( false )
+        self:SetNoDraw( true )
+
+        if self.Mins and self.Maxs then
+            self:setup( self.Mins, self.Maxs )
+        end
+
+        self.EntityList = { [ 0 ] = 0 }
+        self.EntityMap = {}
     end
-
-    local mins, maxs = self:GetCollisionBounds()
-    self:SetCollisionGroup( COLLISION_GROUP_DEBRIS_TRIGGER )
-    self:SetMoveType( MOVETYPE_NONE )
-    self:SetSolid( SOLID_BSP )
-    self:SetTrigger( true )
-    self:AddSolidFlags( FSOLID_NOT_SOLID + FSOLID_TRIGGER )
-    self:DrawShadow( false )
-    self:SetNoDraw( true )
-
-    if self.Mins and self.Maxs then
-        self:setup( self.Mins, self.Maxs )
-    end
-
-    self.EntityList = { [ 0 ] = 0 }
-    self.EntityMap = {}
 end
 
 ---@param entity Entity
