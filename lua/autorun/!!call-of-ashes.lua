@@ -166,7 +166,27 @@ ash = ash or {
 
 ash.Tag = string_lower( string_match( ash.Name, "[^%s%p]+" ) ) .. "@" .. ash.Version
 
-ash.errorf = std.errorf
+--- [SHARED]
+---
+--- Throws an error with a formatted message.
+---
+---@param stack_level integer The stack level to blame, `1` is the function that calls `errorf`, `2` is its caller, and so on.
+---@param dont_break boolean? If `true`, the error is only reported and the execution continues.
+---@param fmt string The error message format.
+---@param ... any The error message arguments to format/interpolate.
+local function errorf( stack_level, dont_break, fmt, ... )
+    local message = string_format( fmt, ... )
+
+    -- `errorf` itself takes one level
+    if dont_break then
+        std.warn( message, stack_level + 1 )
+        return
+    end
+
+    std.error( message, stack_level + 1 )
+end
+
+ash.errorf = errorf
 
 setmetatable( ash, {
     __tostring = function( self )
@@ -365,12 +385,12 @@ if LUA_SERVER then
         local has_file, is_directory = file_Exists( file_path, "LUA" ), file_IsDir( file_path, mount_point )
 
         if not has_file then
-            std.errorf( stack_level, dont_break, "File '%s' not found.", file_path )
+            errorf( stack_level, dont_break, "File '%s' not found.", file_path )
             return false, "", ""
         end
 
         if is_directory then
-            std.errorf( stack_level, dont_break, "File '%s' is a directory.", file_path )
+            errorf( stack_level, dont_break, "File '%s' is a directory.", file_path )
             return false, "", ""
         end
 
@@ -379,7 +399,7 @@ if LUA_SERVER then
         local file_handler = file.Open( file_path, "rb", mount_point )
 
         if file_handler == nil then
-            std.errorf( stack_level, dont_break, "File '%s' does not exist.", file_path )
+            errorf( stack_level, dont_break, "File '%s' does not exist.", file_path )
             return false, "", ""
         end
 
@@ -389,7 +409,7 @@ if LUA_SERVER then
         file_handler:Close()
 
         if lua_code == nil or string_byte( lua_code, 1, 1 ) == nil then
-            std.errorf( stack_level, dont_break, "File '%s' is empty.", file_path )
+            errorf( stack_level, dont_break, "File '%s' is empty.", file_path )
             return false, "", ""
         end
 
@@ -413,7 +433,7 @@ if LUA_SERVER then
                 return true, lua_code, file_sha256
             end
 
-            std.errorf( stack_level, dont_break, "Failed to add file 'lua/%s' to the client.", file_path )
+            errorf( stack_level, dont_break, "Failed to add file 'lua/%s' to the client.", file_path )
             return false, "", ""
         end
 
@@ -1280,11 +1300,11 @@ do
             local has_file, is_directory = file_Exists( file_path, mount_point ), file_IsDir( file_path, mount_point )
 
             if not has_file then
-                std.errorf( stack_level, false, "File '%s' not found.", file_path )
+                errorf( stack_level, false, "File '%s' not found.", file_path )
             end
 
             if is_directory then
-                std.errorf( stack_level, false, "File '%s' is a directory.", file_path )
+                errorf( stack_level, false, "File '%s' is a directory.", file_path )
             end
 
             if DEBUG then
@@ -1303,7 +1323,7 @@ do
                 local success, result = pcall( CompileFile, file_path, true )
 
                 if not success or result == nil then
-                    std.errorf( stack_level, false, "File '%s' compilation failed:\n %s.", file_path, result or "unknown error" )
+                    errorf( stack_level, false, "File '%s' compilation failed:\n %s.", file_path, result or "unknown error" )
                 end
 
                 ---@cast result function
@@ -1315,12 +1335,12 @@ do
             file_handler:Close()
 
             if string_byte( lua_code, 1, 1 ) == nil then
-                std.errorf( stack_level, false, "File '%s' is empty.", file_path )
+                errorf( stack_level, false, "File '%s' is empty.", file_path )
             end
 
             local success, result = pcall( loadstring, lua_code, file_path )
             if not success or result == nil then
-                std.errorf( stack_level, false, "File '%s' compilation failed:\n %s.", file_path, result or "unknown error" )
+                errorf( stack_level, false, "File '%s' compilation failed:\n %s.", file_path, result or "unknown error" )
             end
 
             ---@cast result function
@@ -1350,7 +1370,7 @@ do
                 local file_handler = file_Open( "cache/lua/" .. string_sub( client_checksums[ file_path ], 1, 40 ) .. ".lua", "rb", "MOD" )
 
                 if file_handler == nil then
-                    std.errorf( stack_level, false, "File '%s' does not exist.", file_path )
+                    errorf( stack_level, false, "File '%s' does not exist.", file_path )
                 end
 
                 ---@cast file_handler File
@@ -1359,7 +1379,7 @@ do
                 file_handler:Close()
 
                 if compressed_data == nil or string_byte( compressed_data, 1, 1 ) == nil then
-                    std.errorf( stack_level, false, "File '%s' is empty.", file_path )
+                    errorf( stack_level, false, "File '%s' is empty.", file_path )
                 end
 
                 ---@cast compressed_data string
@@ -1369,19 +1389,19 @@ do
             end
 
             if lua_code == nil or string_byte( lua_code, 1, 1 ) == nil then
-                std.errorf( stack_level, false, "File '%s' is empty.", file_path )
+                errorf( stack_level, false, "File '%s' is empty.", file_path )
             end
 
             ---@cast lua_code string
 
             if SHA256_digest( lua_code, true ) ~= client_checksums[ file_path ] then
-                std.errorf( stack_level, false, "File '%s' has been modified.", file_path )
+                errorf( stack_level, false, "File '%s' has been modified.", file_path )
             end
 
             local success, result = pcall( loadstring, lua_code, file_path )
 
             if not success or result == nil then
-                std.errorf( stack_level, false, "File '%s' compilation failed:\n %s.", file_path, result or "unknown error" )
+                errorf( stack_level, false, "File '%s' compilation failed:\n %s.", file_path, result or "unknown error" )
             end
 
             ---@cast result function
@@ -1430,7 +1450,7 @@ function Module:load( stack_level, enviroment )
 
     local entry_point_path = self.EntryPoint
     if entry_point_path == nil then
-        std.errorf( 2, false, "%s does not have an entry point.", self )
+        errorf( 2, false, "%s does not have an entry point.", self )
     end
 
     ---@cast entry_point_path string
@@ -2366,7 +2386,7 @@ do
         local module_object = module_require( module_name, false, 2 )
 
         if module_object == nil then
-            std.errorf( 2, false, "Module '%s' not found!", module_name )
+            errorf( 2, false, "Module '%s' not found!", module_name )
         end
 
         ---@cast module_object ash.Module
@@ -2602,7 +2622,7 @@ do
     local function call( cls, ... )
         local fn = cls2fn[ cls ]
         if fn == nil then
-            std.errorf( 3, false, "attempt to call %s", cls )
+            errorf( 3, false, "attempt to call %s", cls )
         else
             return fn( ... )
         end
