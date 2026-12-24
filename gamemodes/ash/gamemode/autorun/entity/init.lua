@@ -47,7 +47,6 @@ do
 
     local isBoolean = std.isBoolean
     local isNumber = std.isNumber
-    local isColor = std.isColor
     local isentity = isentity
     local isvector = isvector
     local isangle = isangle
@@ -88,7 +87,7 @@ do
             else
                 value = string_format( "%f", value )
             end
-        elseif IsColor( value ) or isColor( value ) then
+        elseif IsColor( value ) then
             value = string_format( "%d %d %d %d", value.r, value.g, value.b, value.a )
         elseif isvector( value ) or isangle( value ) then
             value = string_format( "%f %f %f", value[ 1 ], value[ 2 ], value[ 3 ] )

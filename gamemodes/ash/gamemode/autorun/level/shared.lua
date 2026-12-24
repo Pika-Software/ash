@@ -1,6 +1,4 @@
----@type dreamwork.std
-local std = dreamwork.std
-local fs = std.fs
+local vfs = dreamwork.vfs
 
 ---@class ash.level
 ---@field Name string The name of the current loaded level.
@@ -92,7 +90,7 @@ end
 ---@param name string
 ---@return boolean
 function ash_level.exists( name )
-    return fs.isFile( "/workspace/maps/" .. name .. ".bsp" )
+    return vfs.isFile( "/game/maps/" .. name .. ".bsp" )
 end
 
 --- [SHARED]
@@ -102,7 +100,7 @@ end
 ---@param name string
 ---@return boolean
 function ash_level.hasNavigationMesh( name )
-    return fs.isFile( "/workspace/maps/" .. name .. ".nav" )
+    return vfs.isFile( "/game/maps/" .. name .. ".nav" )
 end
 
 do

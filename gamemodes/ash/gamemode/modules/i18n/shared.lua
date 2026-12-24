@@ -8,10 +8,10 @@ local string_len = string.len
 local std = dreamwork.std
 local raw_get = std.raw.get
 
-local unicode_unescape = std.unicode.unescape
+local unicode_unescape = std.codec.unicode.unescape
 
-local http = std.http
-local fs = std.fs
+local http = std.http.client
+local vfs = dreamwork.vfs
 
 ---@class ash.i18n
 local i18n = {}
@@ -96,7 +96,7 @@ end
 
 ---@async
 local function get_body( url )
-    local response = http.get( url )
+    local response = http.get( url ):await()
     if response.status ~= 200 then
         error( "unexpected status code: " .. response.status )
     end
@@ -113,7 +113,7 @@ end
 function i18n.load( language, file_name, fallback_url )
     local phrases_name = language .. "/" .. file_name
 
-    futures.run( fs.read, function( file_ok, file_content )
+    futures.run( vfs.readFile, function( file_ok, file_content )
         if file_ok then
             perform_content( file_content )
             return
@@ -134,7 +134,7 @@ function i18n.load( language, file_name, fallback_url )
 
             ash.Logger:error( "Failed to load %s phrases ( %s ), url is not available.", phrases_name, fallback_url )
         end, fallback_url )
-    end, "/workspace/resource/localization/" .. phrases_name .. ".properties" )
+    end, "/game/resource/localization/" .. phrases_name .. ".properties" )
 end
 
 do

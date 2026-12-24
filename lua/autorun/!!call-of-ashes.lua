@@ -6,8 +6,8 @@ local _G = _G
 ---@type dreamwork.std
 local std = dreamwork.std
 
-local LUA_CLIENT = std.LUA_CLIENT
-local LUA_SERVER = std.LUA_SERVER
+local LUA_CLIENT = std.lua.client
+local LUA_SERVER = std.lua.server
 
 local ErrorNoHaltWithStack = _G.ErrorNoHaltWithStack
 
@@ -54,11 +54,11 @@ local file_IsDir = glua_file.IsDir
 local file_Open = glua_file.Open
 local file_Find = glua_file.Find
 
-local base64 = std.base64
+local base64 = std.codec.base64
 local base64_encode = base64.encode
 local base64_decode = base64.decode
 
-local lzma = std.lzma
+local lzma = std.compress.lzma
 local lzma_compress = lzma.compress
 local lzma_decompress = lzma.decompress
 
@@ -66,7 +66,7 @@ local json = std.json
 local json_serialize = json.serialize
 local json_deserialize = json.deserialize
 
-local vdf_deserialize = std.vdf.deserialize
+local vdf_deserialize = std.codec.vdf.deserialize
 
 local SHA256_digest = std.crypto.SHA256.digest
 
@@ -77,7 +77,7 @@ local function encode_payload( tbl )
     return base64_encode( lzma_compress( json_serialize( tbl ) ), { pad = false } )
 end
 
-local Addon = std.Addon
+local Addon = std.compress.GMA
 
 local path_getDirectory = path.getDirectory
 local Color = _G.Color

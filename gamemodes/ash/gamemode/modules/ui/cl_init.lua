@@ -427,10 +427,16 @@ do
     ---@type table<string, IMaterial>
     local materials = {}
 
+    ---@async
+    local function image_fetch( image_url )
+        return http.get( image_url ):await()
+    end
+
+    ---@async
     local function image_request( image_url )
-        local success, response = pcall( http.get, image_url )
+        local success, response = pcall( image_fetch, image_url )
         if not success then
-            error( "failed to fetch data from URL (" .. image_url .. ") - " .. response )
+            error( "failed to fetch data from URL (" .. image_url .. ") - " .. tostring( response ) )
             return
         end
 
