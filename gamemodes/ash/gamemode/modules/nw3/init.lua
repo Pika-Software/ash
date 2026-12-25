@@ -48,7 +48,8 @@ nw3.entity_version_for_player = entity_version_for_player
 ---@param value any
 ---@param pl? Player
 ---@param force? boolean send even if the receiver is excluded as the owner ( full sync )
-function nw3.send( entity, key, value, pl, force )
+---@param sequence? number
+function nw3.send( entity, key, value, pl, force, sequence )
 	local data = registered_vars[ key ]
 	if not data then
 		error( "[NW3] Unregisterd key" )
@@ -64,11 +65,6 @@ function nw3.send( entity, key, value, pl, force )
 	if has_target and not force then
 		---@cast pl Player
 
-		-- owner predicts these values by himself, server value must never overwrite it
-		if send_id == nw3.SEND_PVS_OTHERS and getOwner( entity ) == pl then
-			return
-		end
-
 		if send_id == nw3.SEND_LOCAL and getOwner( entity ) ~= pl then
 			return
 		end
@@ -76,8 +72,17 @@ function nw3.send( entity, key, value, pl, force )
 
 
 	net.Start( "send" )
+
+	if sequence ~= nil then
+		net.WriteBool( true )
+		net.WriteUInt( sequence, 32 )
+	else
+		net.WriteBool( false )
+	end
+
 	net.WriteUInt( Entity_EntIndex( entity ), 32 )
 	net.WriteUInt( data[ 5 ], 12 )
+
 
 	data[ 1 ][ 1 ]( entity, value )
 
@@ -164,7 +169,6 @@ do
 	local entity_version = nw3.entity_version
 	local entity_log = nw3.entity_log
 	local entity_version_key = nw3.entity_version_key
-
 	local getKnown = nw3.playerGetKnown
 
 	---@param entity Entity
@@ -204,9 +208,15 @@ do
 					end
 
 					local key = keys[ j ]
+					local data = registered_vars[ key ]
 
-					if key_versions[ key ] == ver and known[ key ] ~= ver then
-					 	nw3.sendDirty( entity, key, pl )
+					local owner
+					if data[ 4 ] == nw3.SEND_PVS_OTHERS then
+						owner = nw3.get( entity, "owner", NULL )
+					end
+
+					if key_versions[ key ] == ver and known[ key ] ~= ver and owner ~= pl then
+						nw3.sendDirty( entity, key, pl )
 
 						known[ key ] = ver
 					end
@@ -226,44 +236,97 @@ do
 		end
 	end )
 
+	local debug2
+	local developer = console.Variable.get( "developer", "integer" )
+
+	debug2 = developer.value >= 2
+	ash.Debug = debug2
+
+	developer:attach( function( _, value )
+		debug2 = value >= 2
+		ash.Debug = debug2
+	end )
+
 	local entity_dirty_key = nw3.entity_dirty_key
 	local entity_list_map = nw3.entity_list_map
 
+	--- [SERVER]
+	---
+	--- Adds a key to the player's send queue. If this key is for that player
+	--- It is already awaiting submission; the entry is updated rather than duplicated.
+	---
 	---@param entity Entity
 	---@param key string
 	---@param pl Player
-	function nw3.sendDirty( entity, key, pl )
+	---@param seq? number
+	function nw3.sendDirty( entity, key, pl, seq )
+		local dirty = entity_dirty_key[ entity ]
+		local pending = dirty[ -1 ]
+
+		local players = pending[ key ]
+		if players == nil then
+			players = {}
+			pending[ key ] = players
+		end
+
+		local index = players[ pl ]
+
+		if index then
+			dirty[ index ][ 3 ] = seq
+		else
+			local count_dirty = dirty[ 0 ] + 1
+
+			dirty[ count_dirty ] = { [ 0 ] = pl, [ 1 ] = key, [ 3 ] = seq }
+			dirty[ 0 ] = count_dirty
+
+			players[ pl ] = count_dirty
+		end
+
+		if debug2 then
+			ash.Logger:debug( "Send dirty key/value, entity = %s, key = %s, value = %s, player = %s", tostring( entity ), tostring( key ), tostring( nw3_get( entity, key, nil ) ), tostring( pl ) )
+		end
+	end
+
+	local dirty_per_tick = 8
+
+	hook.Add( "ash.entity.Tick", "DirtyKeys", function( entity )
+		if not entity_list_map[ entity ] then
+			return
+		end
+
 		local dirty = entity_dirty_key[ entity ]
 		local count_dirty = dirty[ 0 ]
 
-		count_dirty = count_dirty + 1
-		dirty[ count_dirty ] = { [ 0 ] = pl, [ 1 ] = key }
-		dirty[ 0 ] = count_dirty
-	end
-
-	hook.Add( "ash.entity.Tick", "DirtyKeys", function( entity )
-		if entity_list_map[ entity ] then
-			local dirty = entity_dirty_key[ entity ]
-			local dirty_count = dirty[ 0 ]
-
-			if dirty_count > 0 then
-				local last = dirty[ dirty_count ]
-
-				local pl = last[ 0 ]
-				local key = last[ 1 ]
-
-				if pl ~= nil and pl:IsValid() then
-					local value = nw3_get( entity, key )
-					nw3_send( entity, key, value, pl )
-
-					ash.Logger:debug( "Send dirty key/value, entity = %s, key = %s, value = %s, player = %s", tostring( entity ), tostring( key ), tostring( value ), tostring( pl ) )
-				end
-
-				dirty[ dirty_count ] = nil
-				dirty_count = dirty_count - 1
-				dirty[ 0 ] = dirty_count
-			end
+		if count_dirty <= 0 then
+			return
 		end
+
+		local pending = dirty[ -1 ]
+		local sent = 0
+
+		while count_dirty > 0 and sent < dirty_per_tick do
+			local last = dirty[ count_dirty ]
+			local pl = last[ 0 ]
+			local key = last[ 1 ]
+
+			dirty[ count_dirty ] = nil
+			count_dirty = count_dirty - 1
+
+			local players = pending[ key ]
+			players[ pl ] = nil
+
+			if next( players ) == nil then
+				pending[ key ] = nil
+			end
+
+			if pl ~= nil and pl:IsValid() then
+				nw3_send( entity, key, nw3_get( entity, key ), pl, false, last[ 3 ] )
+			end
+
+			sent = sent + 1
+		end
+
+		dirty[ 0 ] = count_dirty
 	end )
 end
 

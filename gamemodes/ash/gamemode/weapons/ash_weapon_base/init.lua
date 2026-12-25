@@ -6,6 +6,7 @@ MODULE.ClientFiles = {
 MODULE.Networks = {
     "bullet_effect",
     "animation",
+    "prediction",
 }
 
 ---@class ash_weapon_base: SWEP

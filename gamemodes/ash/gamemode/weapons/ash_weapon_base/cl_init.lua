@@ -237,10 +237,10 @@ do
             vm:SetPlaybackRate( 1 )
 
             if progress >= 1 and self:getVMToIdle() then
-                local seq = vm:SelectWeightedSequence( self:getSilencer() and ACT_VM_IDLE_SILENCED or ACT_VM_IDLE )
-                self:setVMTime( CurTime() )
-                self:setVMWeightedSequence( seq )
-                self:setVMDuration( vm:SequenceDuration( seq ) )
+                -- local seq = vm:SelectWeightedSequence( self:getSilencer() and ACT_VM_IDLE_SILENCED or ACT_VM_IDLE )
+                -- self:setVMTime( CurTime() )
+                -- self:setVMWeightedSequence( seq )
+                -- self:setVMDuration( vm:SequenceDuration( seq ) )
             end
         end
 

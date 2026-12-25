@@ -7,11 +7,21 @@ local Entity_EntIndex = Entity.EntIndex
 
 local id_to_name = nw3.id_to_name
 
+local hook_Run = hook.Run
+
 --- entity index -> { [ 0 ] = count, { key, value }, ... }
 ---@type table<number, table>
 local unknown_entity_map = {}
 
 net.Receive( "send", function()
+	local seq_recived = net.ReadBool()
+	local seq
+
+	if seq_recived then
+		seq = net.ReadUInt( 32 )
+	end
+
+
 	local entity_id = net.ReadUInt( 32 )
 	local entity = Entity( entity_id )
 	local key_id = net.ReadUInt( 12 )
@@ -22,7 +32,6 @@ net.Receive( "send", function()
 		return
 	end
 
-
 	local data = registered_vars[ key ]
 
 	if not data then
@@ -31,7 +40,9 @@ net.Receive( "send", function()
 
 	local value = data[ 1 ][ 2 ]( )
 
-	if entity ~= game.GetWorld() and not entity:IsValid() then
+	local callback_not_set = hook_Run( "ash.nw3.ClientReceivedValue", entity, key, value, seq )
+
+	if entity ~= game.GetWorld() and not entity:IsValid() and not callback_not_set then
 		local pending = unknown_entity_map[ entity_id ]
 
 		if pending == nil then
@@ -49,7 +60,9 @@ net.Receive( "send", function()
 		return
 	end
 
-	nw3.set( entity, key, value )
+	if callback_not_set ~= true then
+		nw3.set( entity, key, value )
+	end
 end )
 
 hook.Add( "InitPostEntity", "RequestData", function()
@@ -72,8 +85,23 @@ hook.Add( "ash.entity.Created", "Defaults", function( entity )
 	end
 end )
 
-hook.Add( "ash.nw3.Update", "Defaults", function( entity, key, value, value_old )
-	ash.Logger:debug( "nw3 update %s, key = %s, value = %s, old_value = %s", tostring( entity ), tostring( key ), tostring( value ), tostring( value_old ) )
-end )
+do
+	local debug2
+    local developer = console.Variable.get( "developer", "integer" )
+
+    debug2 = developer.value >= 2
+    ash.Debug = debug2
+
+    developer:attach( function( _, value )
+        debug2 = value >= 2
+        ash.Debug = debug2
+    end )
+
+	hook.Add( "ash.nw3.Update", "Defaults", function( entity, key, value, value_old )
+		if debug2 then
+			ash.Logger:debug( "[NW3] update %s, key = %s, value = %s, old_value = %s", tostring( entity ), tostring( key ), tostring( value ), tostring( value_old ) )
+		end
+	end )
+end
 
 return nw3

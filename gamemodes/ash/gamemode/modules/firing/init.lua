@@ -35,7 +35,7 @@ local table_removeByValue = table.removeByValue
 
 local in_allowed = firing.in_allowed
 
-local tick_count = 16
+local tick_count = math.floor( engine.TickInterval() )
 
 local entities_snapshots = firing.entities_snapshots
 

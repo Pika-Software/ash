@@ -145,6 +145,14 @@ local math_floor = math.floor
 ---@field getVMTime fun( self: self ): number
 ---@field setPunch fun( self: self, angle: Angle )
 ---@field getPunch fun( self: self ): Angle
+---@field setPunchTarget fun( self: self, angle: Angle )
+---@field getPunchTarget fun( self: self ): Angle
+---@field setPunchRateUp fun( self: self, number: number )
+---@field getPunchRateUp fun( self: self ): number
+---@field setPunchRateBack fun( self: self, number: number )
+---@field getPunchRateBack fun( self: self ): number
+---@field setPunchRecoverSpeed fun( self: self, float: number )
+---@field getPunchRecoverSpeed fun( self: self ): number
 ---@field setVMDuration fun( self: self, float: number )
 ---@field getVMDuration fun( self: self ): number
 ---@field ViewKickList? Angle[]
@@ -331,10 +339,43 @@ do
         [ "string" ] = "",
     }
 
-    function SWEP:addNW3( network_type, name )
-        local full_name = "ash.weapon." .. self:GetClass() .. "." .. name
+    local version_nw3 = setmetatable( {}, {
+        __index = function( self, entity )
+            rawset( self, entity, 0 )
 
-        ash_nw3.register( full_name, network_type, ash_nw3.SEND_PVS )
+            return 0
+        end
+    } )
+    gc.setTableRules( version_nw3, true )
+    gc.setup( version_nw3, "Entity" )
+
+    local ack_nw3_player = setmetatable( {}, {
+        __index = function( self, entity )
+            local tbl = {}
+
+            rawset( self, entity, tbl )
+
+            return tbl
+        end
+    } )
+    gc.setTableRules( ack_nw3_player, true )
+    gc.setup( ack_nw3_player, "Player" )
+
+    local nw3_map = {}
+
+    local dirty_keys = { [ 0 ] = 0 }
+    local registered_vars = ash_nw3.registered_vars
+
+
+    local function setAck( pl, entity, full_name, version )
+
+    end
+
+    function SWEP:addNW3( network_type, name, class_name )
+        local full_name = "ash.weapon." .. class_name .. "." .. name
+        nw3_map[ full_name ] = true
+
+        ash_nw3.register( full_name, network_type, ash_nw3.SEND_PVS_OTHERS )
 
         local fallback = fallbacks[ network_type ]
 
@@ -351,81 +392,172 @@ do
         end
 
         self[ "set" .. name ] = function( s, value )
-            return ash_nw3_set( s, full_name, value, s.noSendContext )
+            local old_value = ash_nw3_get( s, full_name, fallback )
+
+            if old_value ~= value then
+                ash_nw3_set( s, full_name, value )
+
+                local var_data = registered_vars[ full_name ]
+                local id = var_data and var_data[ 5 ]
+
+                if id ~= nil then
+                    local version = version_nw3[ s ] or 0
+                    version = version + 1
+
+                    version_nw3[ s ] = version
+
+                    if CLIENT then
+                        net.Start( "prediction" )
+                            net.WriteEntity( s )
+                            net.WriteUInt( id, 16 )
+                            net.WriteUInt( version, 32 )
+                        net.SendToServer(  )
+                    end
+                end
+
+            end
         end
+    end
+
+    if SERVER then
+        local id_to_name = ash_nw3.id_to_name
+
+        net.Receive( "prediction", function( _, pl )
+            local entity = net.ReadEntity(  )
+
+            ---@cast entity ash_weapon_base
+            if not ( entity ~= nil and entity:IsValid() and entity.IsAshWeapon and ash_nw3_get( entity, "owner", NULL ) == pl ) then
+                print( "errr 1" )
+                return
+            end
+
+            local id = net.ReadUInt( 32 )
+
+            local data_var = registered_vars[ id_to_name[ id ] ]
+
+            if data_var == nil then
+                return
+            end
+
+            local key = data_var[ 2 ]
+
+            local sequence = net.ReadUInt( 16 )
+
+            ---@diagnostic disable-next-line: param-type-mismatch
+            local value = ash_nw3_get( entity, key )
+
+            if value ~= nil then
+                ---@diagnostic disable-next-line: param-type-mismatch
+                ash_nw3.send( entity, key, value, pl, false, sequence )
+
+                print( "sending", entity, key, value )
+            end
+        end )
+    else
+        hook.Add( "ash.nw3.ClientReceivedValue", "PredictionNW3", function( entity, key, value, seq )
+            if nw3_map[ key ] and seq ~= nil then
+                print( "[NW3] package receive", entity, key, value, seq )
+
+                if ash_nw3_get( entity, key ) ~= value then
+                    ash.Logger:debug( "Prediction error, set server value, entity = %s, key = %s, value = %s", tostring( entity ), tostring( key ), tostring( value ) )
+                    ash_nw3_set( entity, key, value )
+                end
+
+                return true
+            end
+        end )
     end
 end
 
+do
+    local class_name = "ash_weapon_base"
+
+    SWEP:addNW3( "boolean", "BufferedClick", class_name )
+    SWEP:addNW3( "boolean", "InReload", class_name )
+    SWEP:addNW3( "boolean", "Silencer", class_name )
+    SWEP:addNW3( "boolean", "IsAutomatic", class_name )
+    SWEP:addNW3( "boolean", "IsBurstFire", class_name )
+    SWEP:addNW3( "boolean", "InSight", class_name )
+    SWEP:addNW3( "boolean", "LeftGun", class_name )
+    SWEP:addNW3( "boolean", "ManualReloadingStart", class_name )
+    SWEP:addNW3( "boolean", "IsReady", class_name )
+    SWEP:addNW3( "boolean", "IsRecover", class_name )
+    SWEP:addNW3( "boolean", "ManualReloadingSkipFirst", class_name )
+
+    SWEP:addNW3( "uint8", "BurstCount", class_name )
+    SWEP:addNW3( "uint8", "SightState", class_name )
+    SWEP:addNW3( "uint8", "FireMode", class_name )
+    SWEP:addNW3( "uint8", "BurstCountCur", class_name )
+    SWEP:addNW3( "uint8", "BulletCountOnShoot", class_name )
+    SWEP:addNW3( "uint8", "Skin", class_name )
+    SWEP:addNW3( "uint8", "ReabilityMissfireChance", class_name )
+
+    SWEP:addNW3( "vector", "SpreadAdded", class_name )
+    SWEP:addNW3( "vector", "SpreadMult", class_name )
+
+    SWEP:addNW3( "boolean", "InScope", class_name )
+    SWEP:addNW3( "boolean", "Automatic", class_name )
+    SWEP:addNW3( "boolean", "VMLoop", class_name )
+    SWEP:addNW3( "boolean", "VMActive", class_name )
+    SWEP:addNW3( "boolean", "VMToIdle", class_name )
+    SWEP:addNW3( "boolean", "IsMissfire", class_name )
+    SWEP:addNW3( "boolean", "IsMissfireFixingIsFast", class_name )
+
+    SWEP:addNW3( "double", "DelayFire", class_name )
+    SWEP:addNW3( "double", "KickX", class_name )
+    SWEP:addNW3( "double", "KickY", class_name )
+    SWEP:addNW3( "double", "KickZ", class_name )
+    SWEP:addNW3( "double", "KickReset", class_name )
+    SWEP:addNW3( "double", "KickCurX", class_name )
+    SWEP:addNW3( "double", "KickCurY", class_name )
+    SWEP:addNW3( "double", "KickCurZ", class_name )
+    SWEP:addNW3( "double", "Spread", class_name )
+    SWEP:addNW3( "double", "Shoot", class_name )
+    SWEP:addNW3( "double", "ReloadTime", class_name )
+    SWEP:addNW3( "double", "ReloadDelay", class_name )
+    SWEP:addNW3( "double", "IdleTime", class_name )
+    SWEP:addNW3( "double", "SilencerTime", class_name )
+    SWEP:addNW3( "double", "ShootReset", class_name )
+    SWEP:addNW3( "double", "BurstTime", class_name )
+    SWEP:addNW3( "double", "RecoverSight", class_name )
+    SWEP:addNW3( "double", "RateOfFire", class_name )
+    SWEP:addNW3( "double", "NextBurstDelay", class_name )
+    SWEP:addNW3( "double", "ReloadManualTime", class_name )
+    SWEP:addNW3( "double", "SightProgress", class_name )
+    SWEP:addNW3( "double", "SightProgressTo", class_name )
+    SWEP:addNW3( "double", "SightProgressFrom", class_name )
+    SWEP:addNW3( "double", "SightProgressSpeed", class_name )
+    SWEP:addNW3( "double", "RecoverProgress", class_name )
+    SWEP:addNW3( "double", "RecoverProgressTo", class_name )
+    SWEP:addNW3( "double", "DelayAnim", class_name )
+    SWEP:addNW3( "double", "IsMissfireFixing", class_name )
+    SWEP:addNW3( "double", "IsMissfireFixingFastTime", class_name )
+    SWEP:addNW3( "double", "PunchRecoverSpeed", class_name )
+    SWEP:addNW3( "double", "PunchRateBack", "ash_weapon_base" )
+    SWEP:addNW3( "double", "PunchRateUp", "ash_weapon_base" )
+    SWEP:addNW3( "double", "VMTime", class_name )
+    SWEP:addNW3( "double", "VMDuration", class_name )
+
+    SWEP:addNW3( "uint16", "VMWeightedSequence", class_name )
+    SWEP:addNW3( "uint16", "ReabilityAmount", class_name )
+
+    SWEP:addNW3( "angle", "Punch", class_name )
+    SWEP:addNW3( "angle", "PunchTarget", "ash_weapon_base" )
+
+    hook.Add( "InitPostEntity", "Defaults", function()
+        for _, w in ipairs( _G.weapons.GetList() ) do
+            local nw3t = w.nw3
+
+            if nw3t ~= nil then
+                for _, v in ipairs( nw3t ) do
+                    w:addNW3( v[ 1 ], v[ 2 ], w.ClassName )
+                end
+            end
+        end
+    end )
+end
+
 function SWEP:SetupDataTables()
-    self:addNW3( "boolean", "BufferedClick" )
-    self:addNW3( "boolean", "InReload" )
-    self:addNW3( "boolean", "Silencer" )
-    self:addNW3( "boolean", "IsAutomatic" )
-    self:addNW3( "boolean", "IsBurstFire" )
-    self:addNW3( "boolean", "InSight" )
-    self:addNW3( "boolean", "LeftGun" )
-    self:addNW3( "boolean", "ManualReloadingStart" )
-    self:addNW3( "boolean", "IsReady" )
-    self:addNW3( "boolean", "IsRecover" )
-    self:addNW3( "boolean", "ManualReloadingSkipFirst" )
-
-    self:addNW3( "uint8", "BurstCount" )
-    self:addNW3( "uint8", "SightState" )
-    self:addNW3( "uint8", "FireMode" )
-    self:addNW3( "uint8", "BurstCountCur" )
-    self:addNW3( "uint8", "BulletCountOnShoot" )
-    self:addNW3( "uint8", "Skin" )
-    self:addNW3( "uint8", "ReabilityMissfireChance" )
-
-    self:addNW3( "vector", "SpreadAdded" )
-    self:addNW3( "vector", "SpreadMult" )
-
-    self:addNW3( "boolean", "InScope" )
-    self:addNW3( "boolean", "Automatic" )
-    self:addNW3( "boolean", "VMLoop" )
-    self:addNW3( "boolean", "VMActive" )
-    self:addNW3( "boolean", "VMToIdle" )
-    self:addNW3( "boolean", "IsMissfire" )
-    self:addNW3( "boolean", "IsMissfireFixingIsFast" )
-
-    self:addNW3( "double", "DelayFire" )
-    self:addNW3( "double", "KickX" )
-    self:addNW3( "double", "KickY" )
-    self:addNW3( "double", "KickZ" )
-    self:addNW3( "double", "KickReset" )
-    self:addNW3( "double", "KickCurX" )
-    self:addNW3( "double", "KickCurY" )
-    self:addNW3( "double", "KickCurZ" )
-    self:addNW3( "double", "Spread" )
-    self:addNW3( "double", "Shoot" )
-    self:addNW3( "double", "ReloadTime" )
-    self:addNW3( "double", "ReloadDelay" )
-    self:addNW3( "double", "IdleTime" )
-    self:addNW3( "double", "SilencerTime" )
-    self:addNW3( "double", "ShootReset" )
-    self:addNW3( "double", "BurstTime" )
-    self:addNW3( "double", "RecoverSight" )
-    self:addNW3( "double", "RateOfFire" )
-    self:addNW3( "double", "NextBurstDelay" )
-    self:addNW3( "double", "ReloadManualTime" )
-    self:addNW3( "double", "SightProgress" )
-    self:addNW3( "double", "SightProgressTo" )
-    self:addNW3( "double", "SightProgressFrom" )
-    self:addNW3( "double", "SightProgressSpeed" )
-    self:addNW3( "double", "RecoverProgress" )
-    self:addNW3( "double", "RecoverProgressTo" )
-    self:addNW3( "double", "DelayAnim" )
-    self:addNW3( "double", "IsMissfireFixing" )
-    self:addNW3( "double", "IsMissfireFixingFastTime" )
-
-    self:addNW3( "double", "VMTime" )
-    self:addNW3( "double", "VMDuration" )
-
-    self:addNW3( "uint16", "VMWeightedSequence" )
-    self:addNW3( "uint16", "ReabilityAmount" )
-
-    self:addNW3( "angle", "Punch" )
-
     if SERVER then
         self:setKickReset( -1 )
         self:changeFireMode( 1, true )
@@ -514,69 +646,11 @@ do
             return
         end
 
-        local reset = self:getKickReset()
-
-        -- if reset ~= -1 and curTime >= reset then
-        --     self:setKickReset(-1)
-        --     -- self:setKickX(0)
-        --     -- self:setKickY(0)
-        --     -- self:setKickZ(0)
-        --     reset = -1
-        -- end
-
         local shot_reset = self:getShootReset()
 
         if time >= shot_reset then
             self:setShoot( math_approach( self:getShoot(), 0, 30 * tick ) )
         end
-
-        local returning = reset == -1
-
-        local speed = self.KickSpeed
-
-        if returning then
-            speed = self.KickRecoverSpeed
-        end
-
-        local curX = self:getKickCurX()
-        local curY = self:getKickCurY()
-        local curZ = self:getKickCurZ()
-
-        local targetX = self:getKickX()
-        local targetY = self:getKickY()
-        local targetZ = self:getKickZ()
-
-        local x, y, z
-
-        local step = speed * tick
-
-        local isRecover = self:getIsRecover()
-
-        if not isRecover then
-            if curX == targetX and curY == targetY and curZ == targetZ then
-                self:setIsRecover( true )
-
-                self:setKickX( 0 )
-                self:setKickY( 0 )
-                self:setKickZ( 0 )
-            end
-        else
-            local recover = self:getRecoverProgress()
-
-            recover = math_approach( recover, self:getRecoverProgressTo(), 30 * tick )
-
-            self:setRecoverProgress( recover )
-
-            step = (recover) * tick
-        end
-
-        x = math_approach( curX, targetX, step )
-        y = math_approach( curY, targetY, step )
-        z = math_approach( curZ, targetZ, step )
-
-        self:setKickCurX( x )
-        self:setKickCurY( y )
-        self:setKickCurZ( z )
 
         local inload = self:getInReload()
 
@@ -887,6 +961,17 @@ function SWEP:Deploy()
     self:actionRun( "deploy" )
 
     return true
+end
+
+function SWEP:OwnerChanged()
+    local owner = self:GetOwner()
+
+    ---@diagnostic disable-next-line: param-type-mismatch
+    if owner ~= nil and owner:IsValid() then
+        ash_nw3_set( self, "owner", owner )
+    else
+        ash_nw3_set( self, "owner", NULL )
+    end
 end
 
 --- [SHARED]
@@ -1633,55 +1718,85 @@ do
 end
 
 do
-    SWEP.speedPunch = 0
-    function SWEP:punch( angle_max )
-        local angle = Angle( angle_max[ 1 ] * 0.2, angle_max[ 2 ] * 0.2, angle_max[ 3 ] * 0.2 )
-        local cur_punch = self:getPunch()
+    local tick = engine.TickInterval()
+    SWEP.PunchAngleMax = Angle( -20, -5, 0 )
 
-        local max_ang_x = angle_max[ 1 ]
-        local max_ang_y = angle_max[ 2 ]
-        local max_ang_z = angle_max[ 3 ]
-
-        local x = cur_punch[ 1 ] + angle[ 1 ]
-        if max_ang_x > 0 then
-            x = math_min( x, max_ang_x )
-        else
-            x = math_max( x, max_ang_x )
-        end
-
-        local y = cur_punch[ 2 ] + angle[ 2 ]
-        if max_ang_y > 0 then
-            y = math_min( y, max_ang_y )
-        else
-            y = math_max( y, max_ang_y )
-        end
-
-        local z = cur_punch[ 2 ] + angle[ 2 ]
-        if max_ang_y > 0 then
-            z = math_min( z, max_ang_z )
-        else
-            z = math_max( z, max_ang_z )
-        end
-
-        self:setPunch( Angle( x, y, z ) )
-        self.speedPunch = 0
+    local function normalizeAngle(a)
+        return ( a + 180 ) % 360 - 180
     end
 
-    local tick = engine.TickInterval()
+    local math_sqrt = math.sqrt
+    local function approachAngle(cur, target, step)
+        local dp = normalizeAngle( target[ 1 ] - cur[ 1 ] )
+        local dy = normalizeAngle( target[ 2 ] - cur[ 2 ] )
+        local dr = normalizeAngle( target[ 3 ] - cur[ 3 ] )
+
+        local dist = math_sqrt(dp * dp + dy * dy + dr * dr)
+
+        if dist <= step then
+            return Angle( target[ 1 ], target[ 2 ], target[ 3 ] )
+        end
+
+        local k = step / dist
+
+        return Angle( normalizeAngle( cur[ 1 ] + dp * k ), normalizeAngle( cur[ 2 ] + dy * k ), normalizeAngle( cur[ 3 ] + dr * k ) )
+    end
+
+    function SWEP:punch( ang )
+        local angle_max = SWEP.PunchAngleMax
+        local angle_target = self:getPunch() + ang
+
+        if angle_max[ 1 ] > 0 then
+            angle_target[ 1 ] = math_min( angle_target[ 1 ], angle_max[ 1 ] )
+        else
+            angle_target[ 1 ] = math_max( angle_target[ 1 ], angle_max[ 1 ] )
+        end
+
+        if angle_max[ 2 ] > 0 then
+            angle_target[ 2 ] = math_min( angle_target[ 2 ], angle_max[ 2 ] )
+        else
+            angle_target[ 2 ] = math_max( angle_target[ 2 ], angle_max[ 2 ] )
+        end
+
+        if angle_max[ 3 ] > 0 then
+            angle_target[ 3 ] = math_min( angle_target[ 3 ], angle_max[ 3 ] )
+        else
+            angle_target[ 3 ] = math_max( angle_target[ 3 ], angle_max[ 3 ] )
+        end
+
+        self:setPunchRateBack( 0 )
+        self:setPunchRateUp( 200 )
+        self:setPunchTarget( angle_target )
+    end
+
     function SWEP:punchThink()
-        local cur_punch = self:getPunch()
-        local speed_punch = self.speedPunch
-        speed_punch = math_approach( speed_punch, 15, tick * 25 )
+        local angle_target = self:getPunchTarget()
+        local angle = self:getPunch()
 
-        self.speedPunch = speed_punch
+        local rate_up = self:getPunchRateUp()
+        local rate_back = self:getPunchRateBack()
 
-        local speed = speed_punch * tick
+        local ft = tick
+        local speed = ft * rate_up
 
-        local x = math.lerp( speed, cur_punch[ 1 ], 0 )
-        local y = math.lerp( speed, cur_punch[ 2 ], 0 )
-        local z = math.lerp( speed, cur_punch[ 3 ], 0 )
+        if not angle_target:IsZero() then
+            angle = approachAngle( angle, angle_target, speed )
+        else
+            rate_back = math_approach( rate_back, 200, ft * 150 )
+            speed = ft * rate_back
 
-        self:setPunch( Angle( x, y, z ) )
+            angle = approachAngle( angle, angle_target, speed )
+        end
+
+        if angle == angle_target then
+            angle_target = Angle( 0, 0, 0 )
+        end
+
+        self:setPunchRateUp( rate_up )
+        self:setPunchRateBack( rate_back )
+        ---@diagnostic disable-next-line: param-type-mismatch
+        self:setPunch( Angle( angle[ 1 ], angle[ 2 ], angle[ 3 ] ) )
+        self:setPunchTarget( Angle( angle_target[ 1 ], angle_target[ 2 ], angle_target[ 3 ] ) )
     end
 end
 
@@ -1713,10 +1828,10 @@ function SWEP:primaryAttack( owner, position, angle, time )
     ---kick
     do
         local kick = self:calcKick( )
-        self:addKick( self:calcKick( ) )
+        -- self:addKick( kick )
         self:setShootReset( curTime + .5 )
         self:setShoot( self:getCurShoot() + 1 )
-        self:punch( kick * 2 )
+        self:punch( kick )
     end
 
     ---reability
@@ -1952,7 +2067,7 @@ function SWEP:playVM( anim, rate, to_idle )
     end
 
     self:setVMWeightedSequence( seq )
-    self:setVMTime( CurTime() )
+    self:setVMTime( ash_firing.curTime() )
     self:setVMDuration( duration )
     self:setVMToIdle( to_idle )
 end

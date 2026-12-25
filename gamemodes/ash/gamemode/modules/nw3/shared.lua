@@ -294,7 +294,6 @@ nw3.entity_list_map = entity_list_map
 gc.setTableRules( entity_list_map, true )
 gc.setup( entity_list_map, "Entity" )
 
-
 ---@type table<Entity, any[] >
 local entity_values = setmetatable( {}, {
     __index = function( self, entity )
@@ -360,6 +359,8 @@ function nw3.register( string_name, var_type, send_type_id )
 	ids = ids + 1
 
 	registered_vars[ string_name ] = data
+
+	ash.Logger:debug( "[NW3] Registred name = %s, id = %d", string_name, ids )
 
 	if send_type_id == nw3.SEND_PVS then
 		local count = registered_vars_pvs_list[ 0 ] + 1
@@ -491,7 +492,7 @@ do
 
 	local entity_dirty_key = setmetatable( {}, {
 		__index = function( self, entity )
-			local tbl = { [ 0 ] = 0 }
+			local tbl = { [ -1 ] = { }, [ 0 ] = 0 }
 
 			rawset( self, entity, tbl )
 
@@ -554,7 +555,8 @@ do
 			entity_list[ count ] = entity
 		end
 
-		local is_pvs_type = data[ 4 ] == nw3.SEND_PVS or data[ 4 ] == nw3.SEND_PVS_OTHERS
+		local is_pvs_other = data[ 4 ] == nw3.SEND_PVS_OTHERS
+		local is_pvs_type = data[ 4 ] == nw3.SEND_PVS or is_pvs_other
 
 		if is_pvs_type and not entity_list_pvs_map[ entity ] then
 			local count = entity_list_pvs[ 0 ]
@@ -578,19 +580,28 @@ do
 				if is_pvs_type then
 					logPush( entity, key, ev )
 
+					local owner
+					if is_pvs_other then
+						owner = nw3.get( entity, "owner", NULL )
+					end
+
 					local filter = RecipientFilter()
 					filter:AddPVS( Entity_GetPos( entity ) )
 
+					local valid_owner = owner ~= nil and owner:IsValid() and owner:IsPlayer()
+
 					for _, pl in ipairs( filter:GetPlayers() ) do
-						local known = getKnown( entity, pl )
+						if not ( valid_owner and pl == owner ) then
+							local known = getKnown( entity, pl )
 
-						if known[ 0 ] == ev - 1 then
-							known[ 0 ] = ev
+							if known[ 0 ] == ev - 1 then
+								known[ 0 ] = ev
+							end
+
+							known[ key ] = ev
+
+							nw3.sendDirty( entity, key, pl )
 						end
-
-						known[ key ] = ev
-
-						nw3.sendDirty( entity, key, pl )
 					end
 				else
 					nw3.send( entity, key, value )

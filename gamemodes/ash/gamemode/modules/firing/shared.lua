@@ -186,6 +186,7 @@ function firing.sharedFiring( pl, wep, in_mask, position, angle, time, cseq )
     -- the whole step lives in the timeline of the shooter
     firing.time = time
     firing.seq = cseq or 0
+    firing.seq_actions = 0
 
     if bit_band( in_mask, IN_ATTACK ) ~= 0 then
         if wep:getAutomatic( ) then

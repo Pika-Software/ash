@@ -1033,7 +1033,31 @@ do
         function PANEL:Paint( w, h )
             local img_type = self.image_type
 
-            local size_w, size_h = w * self:get( "image.scaleW", 1 ), h * self:get( "image.scaleH", 1 )
+            local max_w, max_h = w * self:get( "image.scaleW", 1 ), h * self:get( "image.scaleH", 1 )
+            local size_w, size_h = max_w, max_h
+
+            -- image.fit: "contain" (default, keeps aspect ratio), "cover" (fills, crops nothing, may overflow),
+            -- "stretch" (old behaviour: fills the whole box, distorts)
+            local fit = self:get( "image.fit", "contain" )
+
+            if img_type == 0 and fit ~= "stretch" and self.image ~= nil then
+                local tw, th = self.image:Width(), self.image:Height()
+
+                if tw ~= nil and th ~= nil and tw > 0 and th > 0 and max_w > 0 and max_h > 0 then
+                    local ratio = tw / th
+                    local box_ratio = max_w / max_h
+
+                    -- contain: width limits when the box is narrower than the image; cover: the opposite
+                    local use_width = ( fit == "cover" ) ~= ( box_ratio < ratio )
+
+                    if use_width then
+                        size_w, size_h = max_w, max_w / ratio
+                    else
+                        size_w, size_h = max_h * ratio, max_h
+                    end
+                end
+            end
+
             local x, y = w * 0.5 - (size_w * 0.5), h * 0.5 - (size_h * 0.5)
 
             if self.image then
@@ -1061,6 +1085,497 @@ do
 
         vgui.Register( "ash.falcon.image", PANEL, "ash.falcon.panel" )
     end
+
+    -------------------------------------------------------------------------
+    -- Extensions: list, grid, model, slider, text entry, number, color palette, text button
+    -------------------------------------------------------------------------
+
+    local function toPx( v )
+        if isnumber( v ) then return v end
+
+        return ash_ui.scale( v )
+    end
+
+    --- Applies a plain value or a falcon.State now and on every change.
+    --- Listeners are removed together with the panel (through addState).
+    local function bindValue( pnl, value, apply )
+        if istable( value ) and value.isState then
+            apply( value:get() )
+            pnl:addState( value, function( _, v )
+                apply( v )
+            end )
+        elseif value ~= nil then
+            apply( value )
+        end
+    end
+
+    local function derive()
+        local PANEL = {}
+
+        for key, value in pairs( BASE_PANEL ) do
+            PANEL[ key ] = value
+        end
+
+        return PANEL
+    end
+
+    --- Removes the old children and builds one child per item.
+    --- `items` is a plain table or a falcon.State holding a table; `template` builds one item.
+    local function populate( pnl )
+        for _, child in ipairs( pnl:GetChildren() ) do
+            child:Remove()
+        end
+
+        local list = pnl.listItems
+        local template = pnl.listTemplate
+
+        if list == nil or template == nil then return end
+
+        local function fill()
+            for i = 1, #list do
+                template( list[ i ], i )
+            end
+        end
+
+        if pnl.listMode == "grid" or pnl.listMode == "row" or pnl.listMode == "column" then
+            pnl:context( fill )
+        else
+            pnl:tstack( fill )
+            -- A list in a scroll panel has to know its own height
+            pnl:SizeToChildren( false, true )
+        end
+
+        pnl:InvalidateLayout( true )
+    end
+
+    local function addListMethods( pnl, mode )
+        pnl.listMode = mode
+
+        pnl:newMethod( "items", function( p, value )
+            bindValue( p, value, function( list )
+                p.listItems = list or {}
+                populate( p )
+            end )
+        end )
+
+        -- Named "template", not "build": "build" is already the falcon method that applies the struct
+        pnl:newMethod( "template", function( p, fn )
+            p.listTemplate = fn
+            populate( p )
+        end )
+    end
+
+    -- list: items are stacked from top to bottom
+    do
+        local PANEL = derive()
+        local base_init = PANEL.Init
+
+        function PANEL:Init()
+            base_init( self )
+
+            self:set( "noDrawBackground", true )
+            addListMethods( self, "list" )
+        end
+
+        vgui.Register( "ash.falcon.list", PANEL, "Panel" )
+    end
+
+    -- row: items go left to right, centred vertically; the row takes the width of its items.
+    -- Items keep their own size (setSize), so squares and icons of different sizes line up.
+    do
+        local PANEL = derive()
+        local base_init = PANEL.Init
+
+        function PANEL:Init()
+            base_init( self )
+
+            self:set( "noDrawBackground", true )
+
+            self.rowGap = 0
+
+            addListMethods( self, "row" )
+
+            local base_layout = self.PerformLayout
+
+            self.PerformLayout = function( pnl, w, h )
+                base_layout( pnl, w, h )
+                pnl:layoutRow()
+            end
+
+            self:newMethod( "gap", function( pnl, v )
+                pnl.rowGap = toPx( v )
+                pnl:InvalidateLayout( true )
+            end )
+        end
+
+        --- Children are aligned to the top; the row takes the width and the height of its children.
+        function PANEL:layoutRow()
+            local x = 0
+            local max_h = 0
+            local children = self:GetChildren()
+
+            for i = 1, #children do
+                local child = children[ i ]
+
+                -- A nested panel must know its size before it is placed
+                child:InvalidateLayout( true )
+                child:SetPos( x, 0 )
+
+                x = x + child:GetWide() + self.rowGap
+                max_h = math.max( max_h, child:GetTall() )
+            end
+
+            local total_w = math.max( 0, x - self.rowGap )
+
+            if self:GetWide() ~= total_w or self:GetTall() ~= max_h then
+                self:SetSize( total_w, max_h )
+
+                -- The parent may centre this row, so it has to lay out again
+                local parent = self:GetParent()
+
+                if IsValid( parent ) then
+                    parent:InvalidateLayout( true )
+                end
+            end
+        end
+
+        vgui.Register( "ash.falcon.row", PANEL, "Panel" )
+    end
+
+    -- column: items go top to bottom, aligned to the left; the column takes the size of its items
+    do
+        local PANEL = derive()
+        local base_init = PANEL.Init
+
+        function PANEL:Init()
+            base_init( self )
+
+            self:set( "noDrawBackground", true )
+
+            self.colGap = 0
+
+            addListMethods( self, "column" )
+
+            local base_layout = self.PerformLayout
+
+            self.PerformLayout = function( pnl, w, h )
+                base_layout( pnl, w, h )
+                pnl:layoutColumn()
+            end
+
+            self:newMethod( "gap", function( pnl, v )
+                pnl.colGap = toPx( v )
+                pnl:InvalidateLayout( true )
+            end )
+        end
+
+        function PANEL:layoutColumn()
+            local y = 0
+            local max_w = 0
+            local children = self:GetChildren()
+
+            for i = 1, #children do
+                local child = children[ i ]
+
+                child:InvalidateLayout( true )
+                child:SetPos( 0, y )
+
+                y = y + child:GetTall() + self.colGap
+                max_w = math.max( max_w, child:GetWide() )
+            end
+
+            local total_h = math.max( 0, y - self.colGap )
+
+            if self:GetWide() ~= max_w or self:GetTall() ~= total_h then
+                self:SetSize( max_w, total_h )
+
+                local parent = self:GetParent()
+
+                if IsValid( parent ) then
+                    parent:InvalidateLayout( true )
+                end
+            end
+        end
+
+        vgui.Register( "ash.falcon.column", PANEL, "Panel" )
+    end
+
+    -- grid: items are placed in rows, the number of columns follows the real width
+    do
+        local PANEL = derive()
+        local base_init = PANEL.Init
+
+        function PANEL:Init()
+            base_init( self )
+
+            self:set( "noDrawBackground", true )
+
+            self.gridCell = 100
+            self.gridGap = 0
+
+            addListMethods( self, "grid" )
+
+            local base_layout = self.PerformLayout
+
+            self.PerformLayout = function( pnl, w, h )
+                base_layout( pnl, w, h )
+                pnl:layoutGrid( w )
+            end
+
+            self:newMethod( "cellSize", function( pnl, v )
+                pnl.gridCell = toPx( v )
+                pnl:InvalidateLayout( true )
+            end )
+
+            self:newMethod( "gap", function( pnl, v )
+                pnl.gridGap = toPx( v )
+                pnl:InvalidateLayout( true )
+            end )
+        end
+
+        function PANEL:layoutGrid( w )
+            local cell, gap = self.gridCell, self.gridGap
+            local per_row = math.max( 1, math.floor( ( w - gap ) / ( cell + gap ) ) )
+            local index = 0
+
+            for _, child in ipairs( self:GetChildren() ) do
+                local col = index % per_row
+                local row = math.floor( index / per_row )
+
+                child:SetPos( gap + col * ( cell + gap ), gap + row * ( cell + gap ) )
+
+                index = index + 1
+            end
+
+            local rows = math.max( 1, math.ceil( index / per_row ) )
+            local tall = gap + rows * ( cell + gap )
+
+            if self:GetTall() ~= tall then
+                self:SetTall( tall )
+            end
+        end
+
+        vgui.Register( "ash.falcon.grid", PANEL, "Panel" )
+    end
+
+    -- model: preview of a player model (alium.model_panel)
+    do
+        local PANEL = derive()
+        local base_init = PANEL.Init
+
+        function PANEL:Init()
+            base_init( self )
+
+            self:set( "noDrawBackground", true )
+
+            self.viewer = self:Add( "alium.model_panel" )
+            self.viewer:Dock( FILL )
+
+            -- Fires after the model is set, with the new entity: runAction( "modelChanged", ent )
+            self:newMethod( "model", function( pnl, value )
+                bindValue( pnl, value, function( path )
+                    if path == nil or path == "" then return end
+
+                    pnl.viewer:SetModel( path )
+                    pnl:runAction( "modelChanged", pnl.viewer.Entity )
+                end )
+            end )
+
+            self:newMethod( "camPos", function( pnl, v )
+                pnl.viewer:SetCamPos( v )
+            end )
+        end
+
+        vgui.Register( "ash.falcon.model", PANEL, "Panel" )
+    end
+
+    -- slider: alium.slider; the "change" action receives the new value
+    do
+        local PANEL = derive()
+        local base_init = PANEL.Init
+
+        function PANEL:Init()
+            base_init( self )
+
+            self:set( "noDrawBackground", true )
+
+            local control = self:Add( "alium.slider" )
+            control:Dock( FILL )
+            control.OnChange = function( _, v )
+                self:runAction( "change", v )
+            end
+
+            self.control = control
+
+            self:newMethod( "min", function( pnl, v ) pnl.control:SetMin( v ) end )
+            self:newMethod( "max", function( pnl, v ) pnl.control:SetMax( v ) end )
+            self:newMethod( "decimals", function( pnl, v ) pnl.control:SetDecimals( v ) end )
+
+            self:newMethod( "value", function( pnl, value )
+                bindValue( pnl, value, function( x )
+                    pnl.control:SetProgress( x )
+                end )
+            end )
+        end
+
+        vgui.Register( "ash.falcon.slider", PANEL, "Panel" )
+    end
+
+    -- text entry: the "change" action receives the text
+    do
+        local PANEL = derive()
+        local base_init = PANEL.Init
+
+        function PANEL:Init()
+            base_init( self )
+
+            self:set( "noDrawBackground", true )
+
+            local control = self:Add( "DTextEntry" )
+            control:Dock( FILL )
+            control:SetPaintBackground( false )
+            control.OnChange = function( s )
+                self:runAction( "change", s:GetValue() )
+            end
+
+            self.control = control
+
+            self:newMethod( "placeholder", function( pnl, v ) pnl.control:SetPlaceholderText( v ) end )
+            self:newMethod( "font", function( pnl, v ) pnl.control:SetFont( v ) end )
+            self:newMethod( "textColor", function( pnl, v ) pnl.control:SetTextColor( v ) end )
+        end
+
+        vgui.Register( "ash.falcon.text_entry", PANEL, "Panel" )
+    end
+
+    -- number: DNumberWang; the "change" action receives the number
+    do
+        local PANEL = derive()
+        local base_init = PANEL.Init
+
+        function PANEL:Init()
+            base_init( self )
+
+            self:set( "noDrawBackground", true )
+
+            local control = self:Add( "DNumberWang" )
+            control:Dock( FILL )
+            control.OnValueChanged = function( s )
+                self:runAction( "change", s:GetValue() )
+            end
+
+            self.control = control
+
+            self:newMethod( "min", function( pnl, v ) pnl.control:SetMin( v ) end )
+            self:newMethod( "max", function( pnl, v ) pnl.control:SetMax( v ) end )
+            self:newMethod( "textColor", function( pnl, v ) pnl.control:SetTextColor( v ) end )
+
+            self:newMethod( "value", function( pnl, value )
+                bindValue( pnl, value, function( x )
+                    pnl.control:SetValue( x )
+                end )
+            end )
+        end
+
+        vgui.Register( "ash.falcon.number", PANEL, "Panel" )
+    end
+
+    -- color palette: DColorPalette; the "change" action receives the Color
+    do
+        local PANEL = derive()
+        local base_init = PANEL.Init
+
+        function PANEL:Init()
+            base_init( self )
+
+            self:set( "noDrawBackground", true )
+
+            local control = self:Add( "DColorPalette" )
+            control:Dock( FILL )
+            control.OnValueChanged = function( _, value )
+                self:runAction( "change", value )
+            end
+
+            self.control = control
+        end
+
+        vgui.Register( "ash.falcon.color_palette", PANEL, "Panel" )
+    end
+
+    -- text button: a clickable panel with a centred label; use the "onClick" action
+    do
+        local PANEL = derive()
+        local base_init = PANEL.Init
+
+        local function applyText( pnl )
+            local data = pnl.textData
+
+            pnl.label:setTextData( {
+                text = data.text or "",
+                font = data.font,
+                color = data.color,
+            } )
+        end
+
+        function PANEL:Init()
+            base_init( self )
+
+            self.textData = {}
+
+            self.label = self:Add( "ash.falcon.label" )
+            self.label:dock( FILL )
+            self.label:set( "staticSize", true )
+            self.label:set( "align", TEXT_ALIGN_CENTER )
+            self.label:mouseInput( false )
+
+            self:newMethod( "text", function( pnl, v )
+                pnl.textData.text = v
+                applyText( pnl )
+            end )
+
+            self:newMethod( "font", function( pnl, v )
+                pnl.textData.font = v
+                applyText( pnl )
+            end )
+
+            self:newMethod( "textColor", function( pnl, v )
+                pnl.textData.color = v
+                applyText( pnl )
+            end )
+        end
+
+        vgui.Register( "ash.falcon.text_button", PANEL, "Panel" )
+    end
+
+    -------------------------------------------------------------------------
+    -- Constructors
+    -------------------------------------------------------------------------
+
+    local function create( panel_name, struct )
+        assert( contex_panel ~= nil, "parent panel is required" )
+
+        local pnl = contex_panel:Add( panel_name )
+
+        pnl:struct( struct or {} )
+            :build()
+
+        if force_dock ~= nil then
+            pnl:dock( force_dock )
+        end
+
+        return pnl
+    end
+
+    function falcon.list( struct ) return create( "ash.falcon.list", struct ) end
+    function falcon.grid( struct ) return create( "ash.falcon.grid", struct ) end
+    function falcon.row( struct ) return create( "ash.falcon.row", struct ) end
+    function falcon.column( struct ) return create( "ash.falcon.column", struct ) end
+    function falcon.model( struct ) return create( "ash.falcon.model", struct ) end
+    function falcon.slider( struct ) return create( "ash.falcon.slider", struct ) end
+    function falcon.textEntry( struct ) return create( "ash.falcon.text_entry", struct ) end
+    function falcon.numberWang( struct ) return create( "ash.falcon.number", struct ) end
+    function falcon.colorPalette( struct ) return create( "ash.falcon.color_palette", struct ) end
+    function falcon.textButton( struct ) return create( "ash.falcon.text_button", struct ) end
 end
 
 
