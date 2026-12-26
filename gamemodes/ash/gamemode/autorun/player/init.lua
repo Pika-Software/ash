@@ -636,7 +636,7 @@ do
 
     hook.Add( "PlayerSwitchWeapon", "WeaponLookup", function( arguments, pl, old, new )
         active_weapons[ pl ] = new
-        return hook_Run( "ash.player.SwitchedWeapon", pl, old, new ) == false or arguments[ 2 ] == true
+        return hook_Run( "ash.player.SwitchedWeapon", pl, old, new ) == false or arguments[ 1 ] == true
     end, POST_HOOK_RETURN )
 
 end
@@ -935,7 +935,7 @@ do
 end
 
 hook.Add( "PlayerSay", "ChatHandler", function( arguments, sender, message, is_team_chat )
-    message = arguments[ 2 ] or message
+    message = arguments[ 1 ] or message
 
     if hook_Run( "ash.player.ChatMessage", sender, message, is_team_chat ) ~= false then
         return message
@@ -949,7 +949,7 @@ hook.Add( "GetFallDamage", "LandingHandler", function( pl, speed )
 end, PRE_HOOK_RETURN )
 
 hook.Add( "CanPlayerSuicide", "SuicideHandler", function( arguments, pl )
-    if arguments[ 2 ] == false or hook_Run( "ash.player.CanSuicide", pl ) == false then
+    if arguments[ 1 ] == false or hook_Run( "ash.player.CanSuicide", pl ) == false then
         return false
     end
 
@@ -1034,7 +1034,7 @@ end, PRE_HOOK )
 ---@param pl Player
 ---@param vehicle Entity
 hook.Add( "CanPlayerEnterVehicle", "EnterVehicle", function( arguments, pl, vehicle )
-    if arguments[ 2 ] ~= false then
+    if arguments[ 1 ] ~= false then
         hook_Run( "ash.player.EnterVehicle", pl, vehicle )
     end
 end, POST_HOOK )
@@ -1043,7 +1043,7 @@ end, POST_HOOK )
 ---@param pl Player
 ---@param vehicle Entity
 hook.Add( "CanExitVehicle", "LeaveVehicle", function( arguments, vehicle, pl )
-    if arguments[ 2 ] ~= false then
+    if arguments[ 1 ] ~= false then
         hook_Run( "ash.player.LeaveVehicle", pl, vehicle )
     end
 end, POST_HOOK )
@@ -1052,14 +1052,14 @@ end, POST_HOOK )
 ---@param pl Player
 ---@param entity Entity
 hook.Add( "GravGunPickupAllowed", "GravityGunHandler", function( arguments, pl, entity )
-    return arguments[ 2 ] ~= false
+    return arguments[ 1 ] ~= false
 end, POST_HOOK_RETURN )
 
 ---@param arguments table
 ---@param listener Player
 ---@param speaker Player
 hook.Add( "PlayerCanHearPlayersVoice", "VoiceHandler", function( arguments, listener, speaker )
-    return hook_Run( "ash.player.VoiceCanBeHeard", listener, speaker, arguments[ 2 ] == true, arguments[ 3 ] == true )
+    return hook_Run( "ash.player.VoiceCanBeHeard", listener, speaker, arguments[ 1 ] == true, arguments[ 2 ] == true )
 end, POST_HOOK_RETURN )
 
 
@@ -1098,7 +1098,7 @@ do
     hook.Add( "PlayerCanPickupWeapon", "ash.player.WeaponPickup", function( arguments, pl, weapon )
         local can_pickup_result = hook_Run( "ash.player.CanPickupWeapon", pl, weapon )
         if can_pickup_result == nil then
-            can_pickup_result = arguments[ 2 ] ~= false
+            can_pickup_result = arguments[ 1 ] ~= false
         else
             can_pickup_result = can_pickup_result ~= false
         end

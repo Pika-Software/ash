@@ -551,7 +551,7 @@ do
     end, POST_HOOK )
 
     hook.Add( "PrePlayerDraw", "Render", function( arguments, pl )
-        return arguments[ 2 ] or render_restricted[ pl ]
+        return arguments[ 1 ] or render_restricted[ pl ]
     end, POST_HOOK_RETURN )
 
 end
@@ -594,7 +594,7 @@ do
 end
 
 hook.Add( "AdjustMouseSensitivity", "InputHandler", function( arguments, default_sensitivity, fov, default_fov )
-    local fraction = arguments[ 2 ]
+    local fraction = arguments[ 1 ]
     if fraction ~= nil then
         return fraction
     end

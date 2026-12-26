@@ -1445,7 +1445,7 @@ do
     ---@return string
     hook.Add( "ash.player.MoveState", "DefaultStates", function( arguments, pl, mv, buttons )
         ---@type ash.player.MoveState | nil
-        local move_state = arguments[ 2 ]
+        local move_state = arguments[ 1 ]
 
         if move_state == nil then
             if players_on_ground[ pl ] then
@@ -1526,7 +1526,7 @@ do
             return true
         end
 
-        local suppress_engine = arguments[ 2 ]
+        local suppress_engine = arguments[ 1 ]
         if suppress_engine ~= nil then
             return suppress_engine
         end
@@ -1657,7 +1657,7 @@ do
     end )
 
     hook.Add( "ash.player.WalkSpeed", "DefaultModifiers", function( arguments, pl, in_keys, is_crouching, water_level )
-        local speed = arguments[ 2 ] or 200
+        local speed = arguments[ 1 ] or 200
 
         if water_level == 3 then     -- walking underwater
             speed = speed * 0.25
@@ -1681,7 +1681,7 @@ do
     end )
 
     hook.Add( "ash.player.SwimSpeed", "DefaultModifiers", function( arguments, pl, in_keys, water_level )
-        local speed = arguments[ 2 ] or 150
+        local speed = arguments[ 1 ] or 150
 
         if water_level == 3 then     -- swimming underwater
             speed = speed * 0.5 + 50
@@ -1796,7 +1796,7 @@ hook.Add( "PlayerUse", "DisableDefaultUse", function( pl, entity )
 end, PRE_HOOK_RETURN )
 
 hook.Add( "PlayerShouldTakeDamage", "DamageHandler", function( arguments )
-    return arguments[ 2 ] ~= false
+    return arguments[ 1 ] ~= false
 end, POST_HOOK_RETURN )
 
 do

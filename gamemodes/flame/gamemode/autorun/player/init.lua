@@ -150,7 +150,7 @@ end
 
 ---@diagnostic disable-next-line: redundant-parameter
 hook.Add( "PlayerSwitchFlashlight", "Defaults", function( arguments, pl, requested_state )
-    return not requested_state or arguments[ 2 ] ~= false
+    return not requested_state or arguments[ 1 ] ~= false
 end )
 
 hook.Add( "PlayerCanSeePlayersChat", "Defaults", function( text, team_only, listener, speaker )

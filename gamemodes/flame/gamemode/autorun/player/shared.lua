@@ -26,7 +26,7 @@ local trace_cast = ash_trace.cast
 local ash_view = import "ash.view"
 
 hook.Add( "PhysgunPickup", "Defaults", function( arguments, pl, entity )
-    return arguments[ 2 ] ~= false
+    return arguments[ 1 ] ~= false
 end, POST_HOOK_RETURN )
 
 if SERVER then
@@ -213,7 +213,7 @@ do
     end
 
     local function move_speed_multiplier( arguments, pl )
-        local speed = arguments[ 2 ]
+        local speed = arguments[ 1 ]
         if speed ~= nil then
             return speed * Entity_GetNW2Float( pl, "m_flSpeedModifier", 1 )
         end
@@ -466,7 +466,7 @@ do
 end
 
 hook.Add( "GravGunPunt", "Defaults", function( arguments, pl, entity )
-    return arguments[ 2 ] ~= false
+    return arguments[ 1 ] ~= false
 end, POST_HOOK_RETURN )
 
 

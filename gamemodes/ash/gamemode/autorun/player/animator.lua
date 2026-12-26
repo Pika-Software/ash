@@ -482,11 +482,11 @@ do
             local player_is_running = math.ceil( speed ) >= runspeed
 
             if SERVER or entity_isInPVS( pl ) then
-                activity = arguments[ 2 ]
+                activity = arguments[ 1 ]
                 if activity == nil then
                     sequence_id = -1
                 else
-                    sequence_id = arguments[ 3 ]
+                    sequence_id = arguments[ 2 ]
                     goto activity_selected
                 end
             else
@@ -703,7 +703,7 @@ do
     end
 
     hook.Add( "TranslateActivity", "TranslationCacher", function( arguments, pl, activity )
-        return arguments[ 2 ] or translation_cache[ pl ][ activity ]
+        return arguments[ 1 ] or translation_cache[ pl ][ activity ]
     end, POST_HOOK_RETURN )
 
     local function cleanup_cache( pl )

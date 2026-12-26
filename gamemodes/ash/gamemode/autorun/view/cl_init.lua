@@ -53,7 +53,7 @@ do
     resolutionChanged( ash_ui.ScreenWidth, ash_ui.ScreenHeight, ash_ui.ScreenAspect )
 
     hook.Add( "RenderScene", "Render", function( arguments, origin, angles, fov )
-        if arguments[ 2 ] == true then return true end
+        if arguments[ 1 ] == true then return true end
 
         data.origin, data.angles = origin, angles
         data.zfar, data.znear = nil, nil

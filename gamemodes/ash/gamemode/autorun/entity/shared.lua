@@ -1100,7 +1100,7 @@ do
     local math_clamp = math.clamp
 
     hook.Add( "EntityEmitSound", "SoundHandler", function( arguments, data )
-        local result = arguments[ 2 ]
+        local result = arguments[ 1 ]
         if result ~= nil then
             return result
         end
@@ -1154,7 +1154,7 @@ do
     ---@param entity Entity
     ---@param bullet Bullet
     hook.Add( "EntityFireBullets", "BulletCallback", function( arguments, entity, bullet )
-        if arguments[ 2 ] == false then return false end
+        if arguments[ 1 ] == false then return false end
 
         local callback = bullet.Callback
 

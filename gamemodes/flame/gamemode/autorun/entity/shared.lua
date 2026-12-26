@@ -60,7 +60,7 @@ do
     ---@param pl Player
     ---@param entity Entity
     hook.Add( "ash.player.ShouldUse", "BasicalFilter.Post", function( arguments, pl, entity )
-        local usage_allowed = arguments[ 2 ]
+        local usage_allowed = arguments[ 1 ]
         if usage_allowed ~= nil then
             return usage_allowed
         end
