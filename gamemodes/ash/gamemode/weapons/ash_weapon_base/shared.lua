@@ -427,7 +427,6 @@ do
 
             ---@cast entity ash_weapon_base
             if not ( entity ~= nil and entity:IsValid() and entity.IsAshWeapon and ash_nw3_get( entity, "owner", NULL ) == pl ) then
-                print( "errr 1" )
                 return
             end
 
@@ -449,8 +448,6 @@ do
             if value ~= nil then
                 ---@diagnostic disable-next-line: param-type-mismatch
                 ash_nw3.send( entity, key, value, pl, false, sequence )
-
-                print( "sending", entity, key, value )
             end
         end )
     else
