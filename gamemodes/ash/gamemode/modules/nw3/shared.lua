@@ -384,6 +384,10 @@ function nw3.checkType( data, value )
 		return isentity( value )
 	end
 
+	if expected == "number" then
+	    return isnumber( value )
+	end
+
 	return type( value ) == expected
 end
 
