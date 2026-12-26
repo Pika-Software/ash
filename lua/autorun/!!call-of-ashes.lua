@@ -904,7 +904,7 @@ if _G[ active_gamemode ] == nil then
         Name = active_link.name,
         Logger = std.console.Logger( {
             title = active_gamemode .. "@" .. active_link.version,
-            color = Color( 255, 255, 255 ),
+            color = std.color.fromRGB( 255, 255, 255 ),
             interpolation = false
         } )
     }
