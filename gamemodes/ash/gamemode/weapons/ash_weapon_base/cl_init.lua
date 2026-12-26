@@ -143,8 +143,6 @@ function SWEP:DrawHUD()
         draw.SimpleText( string_format( "Missfire, press %s", string_upper( bind_name ) ), "ash_weapon.Text1", ash_ui.ScreenCenterX, ash_ui.ScreenCenterY * 1.1, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP )
     end
 
-    draw.SimpleText( string_format( "Reability amount: %d", self:getReabilityAmount() ), "ash_weapon.Text1", ash_ui.ScreenCenterX, ash_ui.ScreenCenterY * 1.2, color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP )
-
     self:actionRun( "drawHUD" )
 end
 
